@@ -57,4 +57,15 @@ BooleanDecomposition decomposeBoolean(const SolidAssembly&, const PrincipalPrism
 // residuals and bidirectional bounded-face coverage (allows equivalent splits).
 // Operates on deep copies. Exposed to check alternative/perturbed reconstructions.
 ReconstructionVerification verifyReconstruction(const SolidAssembly&, const TopoDS_Shape&);
+
+// Checks one connected valid solid on a deep copy and returns its measured
+// volume in mm^3. Applies the same validation as verifySolidEquivalence().
+double validatedSolidVolumeMm3(const TopoDS_Solid& solid);
+
+// Compares two independent raw source-local solids with the same validation,
+// directed residuals, bounded-face coverage and volume check as GEO-03B.
+// Requires no source correspondence. Operates on deep copies and throws
+// std::runtime_error on failure.
+ReconstructionVerification verifySolidEquivalence(const TopoDS_Solid& reference,
+                                                  const TopoDS_Solid& reconstructed);
 } // namespace smd_geometry

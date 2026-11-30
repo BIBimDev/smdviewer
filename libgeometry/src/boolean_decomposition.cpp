@@ -254,6 +254,22 @@ ReconstructionVerification verifyReconstruction(const SolidAssembly& source, con
     try { return verify(sourceShape(source), copy({reconstructed, {}}, "verify-reconstructed")); }
     catch (const Standard_Failure& e) { fail("verification", std::string("OCCT exception: ") + e.what()); }
 }
+
+double validatedSolidVolumeMm3(const TopoDS_Solid& solid) {
+    const std::string stage = "solid-validation";
+    try { return validSolid(TopoDS::Solid(copy({solid, {}}, stage).shape), stage); }
+    catch (const Standard_Failure& e) { fail(stage, std::string("OCCT exception: ") + e.what()); }
+}
+
+ReconstructionVerification verifySolidEquivalence(const TopoDS_Solid& reference,
+                                                  const TopoDS_Solid& reconstructed) {
+    try {
+        const auto sourceCopy = copy({reference, {}}, "verify-source");
+        const auto reconstructedCopy = copy({reconstructed, {}}, "verify-reconstructed");
+        return verify(sourceCopy, reconstructedCopy);
+    } catch (const Standard_Failure& e) { fail("verification", std::string("OCCT exception: ") + e.what()); }
+}
+
 BooleanDecomposition decomposeBoolean(const SolidAssembly& source, const PrincipalPrismCandidate& candidate) {
     std::string stage = "input-correspondence";
     try {

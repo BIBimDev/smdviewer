@@ -10,9 +10,8 @@ if(NOT OpenCASCADE_FOUND)
     message(FATAL_ERROR
         "GEO-01A requires installed OCCT 8.0.1 exactly. Set OpenCASCADE_DIR to the directory containing OpenCASCADEConfig.cmake, or set CMAKE_PREFIX_PATH to its installation prefix.")
 endif()
-if(SMD_BUILD_GEO_VISUALISER)
-    # Imported package targets otherwise have directory scope. The opt-in
-    # desktop sibling uses the same kernel targets and exact version check.
+if(SMD_BUILD_GEO_VISUALISER OR SMD_BUILD_PARAMETRIC)
+    # Opt-in sibling modules share the same imported kernel targets.
     foreach(toolkit IN LISTS OpenCASCADE_LIBRARIES)
         if(TARGET ${toolkit})
             set_property(TARGET ${toolkit} PROPERTY IMPORTED_GLOBAL TRUE)
