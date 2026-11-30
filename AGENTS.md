@@ -22,7 +22,7 @@ Authoritative repository: `BIBimDev/smdviewer`; integration branch: `main`.
 
 ## 2. Accepted baseline and architectural contracts
 
-Reference baseline verified on 20261126: `main` at `162638f2da8525da8e5caacdfb92d624f97d95ba`, three sample-only commits beyond the GEO-Export closure at `49a424cd82b2acd3f21a9a3f32abac38a4cba2b7`. This is a historical reference, not a substitute for checking the current repository and working tree.
+Accepted GEO-04 integration baseline verified on 20261130: `main` at `62a38af6314646a3d22b55f9467a70f2ef0a77c8` ([PR #25](https://github.com/BIBimDev/smdviewer/pull/25)), with reviewed implementation tree `6c7902329656f92f88abec1db11f441be82085f8`. This is a historical reference, not a substitute for checking the current repository and working tree.
 
 The following milestones are accepted and closed. Historical implementation details, test results and limitations reside in their referenced documents and Git history, not in this governance file.
 
@@ -34,6 +34,7 @@ The following milestones are accepted and closed. Historical implementation deta
 | GEO-03 | Principal prism, Boolean differences and qualified reconstruction | [GEO-03A](docs/GEO-03A.md), [GEO-03B](docs/GEO-03B.md), [GEO-03C](docs/GEO-03C.md) |
 | GEO-Visualiser | Optional native read-only geometry inspector | [GEO-VISUALISER.md](docs/GEO-VISUALISER.md) |
 | GEO-Export | Native JSON/BREP persistence, headless CLI and viewer export | [GEO-EXPORT.md](docs/GEO-EXPORT.md) |
+| GEO-04 | Typed Family.Type contract, column classification and qualified rectangular principal body B | [GEO-04.md](docs/GEO-04.md), [libparametric/README.md](libparametric/README.md) |
 
 ### Source and operational geometry
 
@@ -83,13 +84,13 @@ Use consecutive short GEO milestone identifiers for the next geometric stages. G
 
 | Milestone | Objective | Status |
 | --- | --- | --- |
-| GEO-04 | Family.Type contract, column classification and rectangular principal body `B` | Architecture accepted; next |
-| GEO-05 | Parametric interpretation of additions `A[]` and reductions `R[]`; investigate haunched corbels and tapered pockets | Planned |
+| GEO-04 | Family.Type contract, column classification and rectangular principal body `B` | Accepted and closed after administrative integration |
+| GEO-05 | Parametric interpretation of additions `A[]` and reductions `R[]`; investigate haunched corbels and tapered pockets | Next; detailed requirements and architecture require separate agreement |
 | GEO-06 | Complete parametric regeneration and geometric qualification against `S` | Planned |
 | GEO-IFC | Parametric IFC exchange | Planned, following parametric qualification |
 | REINF | Independent headless parametric reinforcement modules | Future |
 
-The roadmap and GEO-04 architectural decisions are agreed. They do not authorize implementation or settle detailed APIs, algorithms, dependencies or milestone acceptance criteria beyond the explicit decisions below.
+GEO-04 is accepted and closed; its detailed implementation and evidence are in [docs/GEO-04.md](docs/GEO-04.md). The roadmap does not authorize GEO-05 implementation or settle its detailed APIs, algorithms, dependencies or acceptance criteria.
 
 ### GEO-04 — accepted architectural decisions (20261127)
 
@@ -112,7 +113,7 @@ For `RectangularPrism`, the canonical domain in millimetres is `-bx/2 <= x <= bx
 
 Store type parameters by value initially. No central family/type catalogue, deduplication, persistence scheme or Revit integration is required or authorized in GEO-04. A future, separate import-mapping module shall assign the appropriate internal Family.Type from the existing Revit family; its mapping rules, interface and technology remain deferred.
 
-GEO-04 qualification compares regenerated `B` with reference `B`, not `S`. Use the established `1e-7 mm` Boolean tolerance and `1 mm³` absolute volume comparison; volume alone is insufficient. Verify independent generation after deliberate parameter changes, reject invalid or inconsistent inputs, and preserve the accepted geometry pipeline and all prior regressions. Exact APIs, diagnostics, prefix matching details and the test matrix are to be specified in the focused implementation assignment. Do not treat architectural acceptance as implementation authorization.
+GEO-04 qualification targets reference `B`, not complete solid `S`. Let `Bp` be the supplied regenerated body and `Bt` a freshly constructed body from parameters alone. Successful qualification establishes both `B ≡ Bp` and `Bp ≡ Bt`; mutual B/Bp equivalence alone does not prove compliance with the parameter-defined family (R01). Preserve the established `1e-7 mm` linear/Boolean tolerance, `1 mm³` absolute volume comparison, empty directed solid residuals, complete bidirectional bounded-face coverage and input preservation. The volume tolerance is not a residual-discard threshold: every detected positive-volume residual fails. See [docs/GEO-04.md](docs/GEO-04.md) for the accepted API, diagnostics, tests and limitations. No GEO-05 implementation is authorized by these GEO-04 decisions.
 
 ### GEO-05 and GEO-06 — subsequent parametric processing
 
