@@ -29,8 +29,9 @@ RectangularPrismInstance recoverRectangularPrism(const smd_geometry::PrincipalPr
 // Builds a fresh valid solid in raw source-local millimetres.
 TopoDS_Solid regenerateRectangularPrism(const RectangularPrismInstance&);
 
-// Qualifies both supplied solids and their agreement with the parameters.
-// The reference is principal body B. All operations preserve their inputs.
+// Checks equivalence of the reference principal body and the regenerated
+// solid, then checks the regenerated solid against a fresh parameter-only
+// prism. The report describes the two supplied solids. Inputs are preserved.
 // Throws std::runtime_error if any check fails.
 RectangularPrismQualification qualifyRectangularPrism(const RectangularPrismInstance&,
                                                       const TopoDS_Solid& reference,

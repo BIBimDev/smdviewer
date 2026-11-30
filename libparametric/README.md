@@ -90,10 +90,12 @@ const auto classification = smd_parametric::classifyFilename("COL_PLAIN.smd");
 Recovery confirms the candidate's dimensions, bounds, connected validity and
 analytical volume agreement. The instance retains only numeric parameters and
 can outlive the candidate. Regeneration uses `BRepPrimAPI_MakeBox` and returns a
-fresh, validated solid. Qualify the caller-supplied B and Bp to establish
-geometric equivalence. The report contains their measured bounds and volumes,
-the analytical volume, signed volume difference, both directed residual counts,
-and covered and total bounded-face counts in each direction.
+fresh, validated solid. Qualification compares the caller-supplied B and Bp,
+checks their parameter-based measurements, and then compares Bp with a fresh
+prism generated from the parameters alone. The report describes B and Bp
+and includes their measured bounds and volumes, the analytical volume, signed
+volume difference, both directed residual counts, and covered and total
+bounded-face counts in each direction.
 
 Qualification uses `smd_geometry::verifySolidEquivalence()` and the existing
 GEO-03B validation and comparison on independent deep copies. For B and Bp,
@@ -108,9 +110,10 @@ also fail. Bounds and volume are measured after connected-solid checks.
 On failure, the API throws `std::runtime_error` with the relevant GEO-04 stage.
 `[parameters]` identifies invalid numeric values. `[candidate-metadata]`
 identifies inconsistent bounds or dimensions. `[regeneration]` identifies
-a failed kernel construction or validation. `[qualification]` retains the
-underlying GEO-03B diagnostics for solid validation, directed residuals and
-bounded-face coverage. The adapter reports independent parameter comparisons
+a failed kernel construction or validation. `[qualification]` identifies a
+failure comparing B with Bp. `[parameter-qualification]` identifies a failure
+comparing Bp with the parameter-generated prism. Both comparison stages retain
+the underlying GEO-03B diagnostics. The adapter reports measurement failures
 under `[placement]`, `[dimensions]` or `[volume]`.
 
 ## Qualification scope

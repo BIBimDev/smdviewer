@@ -3,16 +3,20 @@
 ## Review state
 
 Task GEO-04 was implemented on `codex/geo-04-parametric-principal-body`.
-The starting baseline, fetched `origin/main` and current committed HEAD are
-all `8156330d240152180751adad5efca77a9fc64a2d`. The 2026-11-28 verification
-started with the GEO-04 implementation already present on the task branch.
-It audited those changes and reproduced the build and test matrix from fresh
-directories. The implementation and review evidence are working-tree changes.
-Git shows four tracked files modified and the new `libparametric/` tree
-untracked. Before-and-after SHA-256 checks confirm the
-pre-existing untracked `.vscode/settings.json` and
-`docs/GEO-EXPORT-LEDGER.md` retain their original bytes. Independent review
-and project-owner integration authorization are pending.
+On 2026-11-28, the task branch and fetched `origin/main` both pointed to the
+accepted baseline `8156330d240152180751adad5efca77a9fc64a2d`. The implementation
+was already present as local changes to four tracked files and the untracked
+`libparametric/` tree. The verification audited that working tree and ran the
+A–G build and test matrix from fresh directories. SHA-256 checks before and
+after verification confirmed that `.vscode/settings.json` and
+`docs/GEO-EXPORT-LEDGER.md` retained their original untracked bytes.
+
+On 2026-11-30, those verified files were committed as
+`6987c1099bd854e0e38a9b4f7b475be9904e8678` and submitted for independent review.
+Fresh Release repeats passed C (3/3) and D (30/30) at submission. The original
+A–G results below record the 2026-11-28 runs. Evidence for the review follow-up
+appears under [PR #25 review follow-up](#pr-25-review-follow-up). Project-owner
+integration authorization is pending. [PR #25](https://github.com/BIBimDev/smdviewer/pull/25)
 
 | Files | Implementation |
 | --- | --- |
@@ -29,10 +33,10 @@ and project-owner integration authorization are pending.
 The contract target links only the standard runtime. The OCCT adapter links
 the contract and `smd-geometry`, which uses the native parser and modeling
 toolkits along with JSON for existing persistence. Git comparisons against
-HEAD reported zero changes in the parser, viewer sources, WASM tools, fixtures,
-recognition, persistence and existing assertions. [Public interfaces](README.md)
+the accepted baseline reported zero changes in the parser, viewer sources, WASM
+tools, fixtures, recognition, persistence and existing assertions. [Public interfaces](README.md)
 
-## Build and test results
+## 2026-11-28 build and test results
 
 | Tool or platform | Actual version |
 | --- | --- |
@@ -141,21 +145,27 @@ reported precision, so both sets of bounds appear in the same column.
   tolerances and serialized geometry. The synthetic checks exercised a
   nonidentity stored reference location and triangulations with normals in
   successful recovery and qualification, and checked operand preservation
-  after deliberate rejection. Fixture files were verified against HEAD.
+  after deliberate rejection. Fixture bytes were verified against the accepted
+  baseline.
 
 ## Reproduction commands
 
-Native Release commands from the repository root. Use empty build directories.
-The existing JSON dependency was provisioned locally from the named Ubuntu
-package. CMake used the supplied package paths.
+Run the native Release commands from the root of the GEO-04 task branch.
+The baseline builds use an archive of the accepted integration SHA. The
+implementation builds use the current checkout, including any local review
+fixes. To reproduce the original submitted implementation, use a checkout at
+`6987c1099bd854e0e38a9b4f7b475be9904e8678`. The JSON dependency is provisioned
+locally from the same Ubuntu package used in the original runs.
 
 ```bash
 git fetch origin main
-git rev-parse HEAD FETCH_HEAD origin/main
+baseline_sha=8156330d240152180751adad5efca77a9fc64a2d
+git rev-parse "$baseline_sha" origin/main HEAD
 git status --porcelain=v1 --untracked-files=all
 
+repo=$PWD
 task=$(mktemp -d /tmp/smd-geo04-review.XXXXXX)
-(mkdir "$task/baseline" && git archive HEAD | tar -x -C "$task/baseline")
+(set -o pipefail && mkdir "$task/baseline" && git archive "$baseline_sha" | tar -x -C "$task/baseline")
 (cd "$task" && apt download nlohmann-json3-dev=3.12.0.really.3.12.0.really.3.11.3-3build1)
 (cd "$task" && sha256sum -c <(printf '%s  %s\n' \
     d074e6107bef659ccfa169cb1d9e2e0daa9bcecfea84ce13c45812ff9cd58e9d \
@@ -185,12 +195,12 @@ run_native() (
 run_native baseline-A "$task/baseline" OFF OFF OFF 4
 run_native baseline-B "$task/baseline" OFF ON OFF 5
 run_native baseline-E "$task/baseline" OFF ON ON 6
-run_native A "$PWD" OFF OFF OFF 4
-run_native B "$PWD" OFF ON OFF 6
-run_native C "$PWD" ON OFF OFF 4
-run_native D "$PWD" ON ON OFF 6
-run_native E "$PWD" OFF ON ON 6
-run_native F "$PWD" ON ON ON 6
+run_native A "$repo" OFF OFF OFF 4
+run_native B "$repo" OFF ON OFF 6
+run_native C "$repo" ON OFF OFF 4
+run_native D "$repo" ON ON OFF 6
+run_native E "$repo" OFF ON ON 6
+run_native F "$repo" ON ON ON 6
 
 ninja -C "$task/C" -t commands smd-parametric-tests
 ninja -C "$task/C" -t deps
@@ -199,7 +209,7 @@ ldd "$task/C/libsmd/smd-extract"
 ldd "$task/C/libparametric/smd-parametric-tests"
 LD_LIBRARY_PATH="$occt/lib" ldd "$task/D/libparametric/smd-parametric-geometry-tests"
 rg 'COL_.*inputs preserved' "$task"/{D,F}/Testing/Temporary/LastTest.log
-diff -qr "$task/baseline/public/samples" public/samples
+diff -qr "$task/baseline/public/samples" "$repo/public/samples"
 git diff --check
 ```
 
@@ -217,23 +227,25 @@ run_viewer_smoke() {
     ' _ "$task/$1" "$2"
 }
 run_viewer_smoke baseline-E "$task/baseline/public/samples" 115
-run_viewer_smoke E "$PWD/public/samples" 116
-run_viewer_smoke F "$PWD/public/samples" 117
+run_viewer_smoke E "$repo/public/samples" 116
+run_viewer_smoke F "$repo/public/samples" 117
 ```
 
-For WASM, G used an isolated copy of the source and the locked installed npm
-dependencies. Both source copies started from `git archive HEAD`. The root
-CMake configuration under test was copied over the archive for G. Generated
-assets were written to the copies.
+For WASM, both source copies start from the accepted baseline archive. Overlay
+the current root `CMakeLists.txt` in the implementation copy. It is the GEO-04
+change exercised by the root WASM build and the parametric-enabled guard. The
+standalone WASM sources, scripts and fixtures come from the unchanged baseline.
+Use the variables from the native commands. Provision the locked dependencies
+with `npm ci` in the repository root if `node_modules` is absent. Each WASM copy
+gets its own dependencies and generated assets, including Vite's cache.
 
 ```bash
-repo=$PWD
 mkdir "$task/baseline-wasm" "$task/wasm"
-git archive HEAD | tar -x -C "$task/baseline-wasm"
-git archive HEAD | tar -x -C "$task/wasm"
-cp CMakeLists.txt "$task/wasm/"
-ln -s "$PWD/node_modules" "$task/baseline-wasm/node_modules"
-ln -s "$PWD/node_modules" "$task/wasm/node_modules"
+(set -o pipefail && git archive "$baseline_sha" | tar -x -C "$task/baseline-wasm")
+(set -o pipefail && git archive "$baseline_sha" | tar -x -C "$task/wasm")
+cp "$repo/CMakeLists.txt" "$task/wasm/"
+cp -a --reflink=auto "$repo/node_modules" "$task/baseline-wasm/node_modules"
+cp -a --reflink=auto "$repo/node_modules" "$task/wasm/node_modules"
 source /home/dhu/Tools/emsdk/emsdk_env.sh
 export EM_CACHE="$task/emscripten-cache"
 emcc --version
@@ -247,8 +259,13 @@ emcmake cmake -S . -B build/root-wasm -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DSMD_BUILD_PARAMETRIC=OFF -DSMD_BUILD_GEOMETRY=OFF -DSMD_BUILD_GEO_VISUALISER=OFF \
     --debug-find-pkg=OpenCASCADE,Qt6,nlohmann_json
 cmake --build build/root-wasm --target smd-wasm --parallel 3
-# Expected nonzero exit and GEO-04 native-toolchain diagnostic
-emcmake cmake -S . -B build/reject-wasm -G Ninja -DCMAKE_BUILD_TYPE=Release -DSMD_BUILD_PARAMETRIC=ON
+# Require a nonzero exit and the GEO-04 native-toolchain diagnostic.
+if emcmake cmake -S . -B build/reject-wasm -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    -DSMD_BUILD_PARAMETRIC=ON > "$task/reject-wasm.log" 2>&1; then
+    printf '%s\n' 'Parametric-enabled Emscripten configure unexpectedly passed' >&2
+    exit 1
+fi
+rg -F 'GEO-04 requires a native toolchain' "$task/reject-wasm.log"
 for asset in smd-parser.mjs smd-parser.wasm; do
     cmp "$task/baseline-wasm/public/wasm/$asset" "public/wasm/$asset"
     cmp "public/wasm/$asset" "build/root-wasm/libsmd/$asset"
@@ -257,17 +274,12 @@ cmp "$task/baseline-wasm/public/wasm/build.json" public/wasm/build.json
 npm run test:wasm -- "$task/A/libsmd/smd-extract"
 npm run test:wasm-build
 npm run build -- --base=/smd-test/
-
-mkdir "$task/npm-dependencies"
-cp -a --reflink=auto "$repo/node_modules/." "$task/npm-dependencies/"
-unlink "$task/wasm/node_modules"
-mv "$task/npm-dependencies" "$task/wasm/node_modules"
+cd "$repo"
 ```
 
-Start the three local-only servers from `$task/wasm` in separate terminals,
-then run the Firefox harness from the repository root. The browser run used
-a private copy of `node_modules` in `$task/wasm` to keep Vite's caches
-outside the checkout. The original fixture paths were visible to Firefox Snap.
+Start each server command in a separate terminal with `$task/wasm` as its
+working directory. Run the Firefox harness in the original shell, where
+`repo` and `task` are set. The original fixture paths were visible to Firefox Snap.
 
 ```bash
 geckodriver --host 127.0.0.1 --port 4445 --log warn
@@ -306,6 +318,88 @@ python3 tests/firefox-wasm.py --url http://127.0.0.1:4174/smd-test/ \
 | AC-18 | PASS | Native CTests retain prior coverage of public geometry, parser and JSON/BREP contracts. |
 | AC-19 | PASS | Public usage, specimen metrics, tested configurations, commands and limitations are recorded here and in the README. |
 | AC-20 | PASS | Scope is limited to the GEO-04 family, adapter, shared validation and verification entry points, tests and documentation. |
+
+## PR #25 review follow-up
+
+On 2026-11-30, the local task branch and the open PR head were verified at
+`6987c1099bd854e0e38a9b4f7b475be9904e8678` before applying the local fixes.
+
+### R01 parameter-defined qualification
+
+The negative control cut a 0.5 mm cube from the same upper edge of each of
+two independently constructed `20 × 10 × 5 mm` prisms with canonical origin
+`(10, 5, 0)`. Both notched solids passed connected-solid validation, retained
+bounds `(0, 0, 0) → (20, 10, 5)` and measured `999.875 mm³`. Independent cuts
+measured `0.125 mm³` of missing material for each. The two notched solids
+passed mutual equivalence and each failed equivalence against an independently
+constructed full prism. With the new test compiled against the reviewed
+production source, `qualifyRectangularPrism()` accepted the pair. CTest
+exited 8 because the expected rejection did not occur.
+
+Qualification now retains the B–Bp equivalence and measurement checks, then
+constructs Bt from the parameters and compares Bp with Bt using the existing
+GEO-03B verifier. The new control fails geometrically at
+`[parameter-qualification]` with the underlying `[verify-residuals]` diagnostic.
+Before-and-after snapshots of both solids and the parameter values matched on
+rejection. A split cap passed with seven bounded faces on either supplied
+operand. The public qualification result continues to describe B and Bp.
+
+To reproduce the original failure, use the package paths and variables from
+the native commands above. Copy just the new test source over the reviewed
+archive so the production code under test comes from the reviewed commit.
+
+```bash
+mkdir "$task/reviewed"
+(set -o pipefail && git archive 6987c1099bd854e0e38a9b4f7b475be9904e8678 | tar -x -C "$task/reviewed")
+cp "$repo/libparametric/tests/parametric_geometry_tests.cpp" "$task/reviewed/libparametric/tests/"
+export LD_LIBRARY_PATH="$occt/lib"
+cmake -S "$task/reviewed" -B "$task/repro" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    -DSMD_BUILD_PARAMETRIC=ON -DSMD_BUILD_GEOMETRY=ON -DSMD_BUILD_GEO_VISUALISER=OFF \
+    -DOpenCASCADE_DIR="$occt/lib/cmake/opencascade" -Dnlohmann_json_DIR="$json"
+cmake --build "$task/repro" --target smd-parametric-geometry-tests --parallel 6
+env -u DISPLAY -u WAYLAND_DISPLAY ctest --test-dir "$task/repro" \
+    -R '^parametric-geometry-negative-controls$' --output-on-failure
+```
+
+### Fresh verification of the local fixes
+
+Use a new `task` directory and run the native setup through the definition of
+`run_native`. These Release configurations used GCC 15.2 and OCCT 8.0.1 and
+ran their full CTest suites with display variables unset.
+
+```bash
+run_native C "$repo" ON OFF OFF 3
+run_native D "$repo" ON ON OFF 4
+run_native F "$repo" ON ON ON 4
+rg 'COL_.*inputs preserved|parameter-qualification|split cap' "$task"/{D,F}/Testing/Temporary/LastTest.log
+```
+
+C passed 3/3, D passed 30/30 and F passed 33/33. D and F both passed the six
+specimen qualifications, the parameter-independence and preservation checks,
+the established negative controls and the new notch test. Every specimen
+retained matching B and Bp bounds and volumes, zero directed solid residuals,
+6/6 bounded faces covered in both directions and the original A/R counts.
+The specimen records from D and F were identical. All 15 tracked fixture files
+matched the accepted baseline and reviewed Git blobs byte for byte.
+
+The pinned reproduction commands also passed the baseline and implementation
+A builds (2/2 CTests each), both standalone WASM builds, the root WASM build
+and the parametric-enabled rejection. The recorded byte comparisons, both
+105-check WASM runs, both two-check build guard runs and the Vite production
+build passed. Vite repeated the 555.84 kB chunk warning. The Firefox and Xvfb
+results above are from the original 2026-11-28 verification.
+
+### Qualification runtime
+
+A temporary Release harness linked the reviewed and corrected configuration
+D libraries into separate executables. It prepared B, Bp and parameters for
+each of the six specimens before timing only `qualifyRectangularPrism()`.
+For each version it ran four process batches with two warm-up calls and
+20 timed calls per specimen per batch, alternating the order of the two
+versions across batch pairs. The 480 timed calls per version gave pooled
+medians of 19.944 ms before and 42.166 ms after the fix. The additional
+check cost 22.222 ms per call at the pooled median (+111.4%). The increase
+in individual specimen medians ranged from 21.066 to 23.282 ms.
 
 ## Limitations and decisions for review
 

@@ -293,6 +293,7 @@ void splitBoundary() {
     const RectangularPrismInstance parameters{{80, 10}, 5, {40, 5, 0}};
     const auto generated = regenerateRectangularPrism(parameters);
     checkCoverage(qualifyRectangularPrism(parameters, reference.solid, generated), 7, 6);
+    checkCoverage(qualifyRectangularPrism(parameters, generated, reference.solid), 6, 7);
     std::cout << "PASS full bidirectional bounded-face coverage across a split cap (7/7 and 6/6)\n";
 }
 
@@ -383,6 +384,40 @@ void independence() {
     splitBoundary();
 }
 
+void matchedNotches() {
+    const RectangularPrismInstance parameters{{20, 10}, 5, {10, 5, 0}};
+    const PrismBoundsMm expectedBounds{{0, 0, 0}, {20, 10, 5}};
+    const auto makeNotchedPrism = [] {
+        // The tool crosses the Y and Z maximum faces, removing a 0.5 mm cube.
+        return cut(box({0, 0, 0}, 20, 10, 5), box({4, 9.5, 4.5}, 0.5, 1, 1));
+    };
+    const auto reference = makeNotchedPrism();
+    const auto regenerated = makeNotchedPrism();
+    const auto fullPrism = box({0, 0, 0}, 20, 10, 5);
+    const auto referenceBefore = shapeSnapshot(reference);
+    const auto regeneratedBefore = shapeSnapshot(regenerated);
+    const auto parametersBefore = parameterValues(parameters);
+
+    checkOwnership(reference, regenerated);
+    near(volumeMm3(parameters), 1000, "analytical prism volume");
+    near(volumeOf(fullPrism), 1000, "unnotched prism volume");
+    for (const auto* notched : {&reference, &regenerated}) {
+        nearBounds(boundsOf(*notched), expectedBounds);
+        near(validatedSolidVolumeMm3(*notched), 999.875, "valid connected notched prism volume");
+        near(volumeOf(cut(fullPrism, *notched)), 0.125, "independently measured notch volume");
+        rejects("notched solid versus full prism", "verify-residuals",
+                [&] { verifySolidEquivalence(fullPrism, *notched); });
+    }
+    verifySolidEquivalence(reference, regenerated);
+    std::cout << "PASS two independently owned, mutually equivalent notched prisms at 999.875 mm^3 each\n";
+
+    rejects("matching 0.125 mm^3 notches in B and Bp", "[parameter-qualification]: GEO-03B [verify-residuals]",
+            [&] { qualifyRectangularPrism(parameters, reference, regenerated); });
+    require(shapeSnapshot(reference) == referenceBefore && shapeSnapshot(regenerated) == regeneratedBefore &&
+            parameterValues(parameters) == parametersBefore,
+            "parameter-defined qualification changed its inputs on rejection");
+}
+
 void negativeControls() {
     const RectangularPrismInstance parameters{{20, 10}, 5, {10, 5, 0}};
     const PrincipalPrismCandidate candidate{box({0, 0, 0}, 20, 10, 5),
@@ -469,6 +504,8 @@ void negativeControls() {
     wrongParameters.type.bxMm += 1.5e-7;
     rejects("equivalent solids with inconsistent parametric width", "[dimensions]",
             [&] { qualifyRectangularPrism(wrongParameters, candidate.solid, independentlyGenerated); });
+
+    matchedNotches();
 }
 
 void printPoint(std::ostream& out, const SourceLocalTranslation& p) {

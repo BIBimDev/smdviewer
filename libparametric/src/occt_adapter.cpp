@@ -122,11 +122,12 @@ void checkMeasurement(const RectangularPrismInstance& prism, const PrismSolidMea
 }
 
 smd_geometry::ReconstructionVerification verify(const TopoDS_Solid& reference,
-                                               const TopoDS_Solid& regenerated) {
+                                               const TopoDS_Solid& regenerated,
+                                               const char* stage) {
     try {
         return smd_geometry::verifySolidEquivalence(reference, regenerated);
     } catch (const std::runtime_error& error) {
-        fail("qualification", error.what());
+        fail(stage, error.what());
     }
 }
 } // namespace
@@ -171,13 +172,16 @@ RectangularPrismQualification qualifyRectangularPrism(const RectangularPrismInst
                                                       const TopoDS_Solid& reference,
                                                       const TopoDS_Solid& regenerated) {
     const double analyticalVolume = volumeMm3(prism);
-    const auto equivalence = verify(reference, regenerated);
+    const auto equivalence = verify(reference, regenerated, "qualification");
     const auto b = measure(reference, "reference-validation");
     const auto bp = measure(regenerated, "regenerated-validation");
     checkMeasurement(prism, b, analyticalVolume, "reference");
     checkMeasurement(prism, bp, analyticalVolume, "regenerated");
     compareBounds(bp.bounds, b.bounds, "placement", "reference and regenerated");
     compareTriples(spans(bp.bounds), spans(b.bounds), "dimensions", "reference and regenerated dimensions");
+
+    const auto parameterBody = regenerateRectangularPrism(prism);
+    verify(parameterBody, regenerated, "parameter-qualification");
     return {analyticalVolume, b, bp, equivalence};
 }
 } // namespace smd_parametric
