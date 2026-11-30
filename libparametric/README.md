@@ -92,8 +92,9 @@ analytical volume agreement. The instance retains only numeric parameters and
 can outlive the candidate. Regeneration uses `BRepPrimAPI_MakeBox` and returns a
 fresh, validated solid. Qualification compares the caller-supplied B and Bp,
 checks their parameter-based measurements, and then compares Bp with a fresh
-prism generated from the parameters alone. The report describes B and Bp
-and includes their measured bounds and volumes, the analytical volume, signed
+prism generated from the parameters alone. The second comparison is essential:
+mutually equivalent B and Bp can both violate the parameter-defined family.
+The report describes B and Bp and includes their measured bounds and volumes, the analytical volume, signed
 volume difference, both directed residual counts, and covered and total
 bounded-face counts in each direction.
 
@@ -120,7 +121,10 @@ under `[placement]`, `[dimensions]` or `[volume]`.
 
 Use the accepted GEO-03A pipeline and its principal body B. The implementation
 covers one geometric family, identity orientation and the six specimens in the
-verification report. Feature inference, parameter persistence and type
-catalogues are deferred. Windows/MSVC qualification is outstanding. The
-verification report records the local evidence for independent review.
-[GEO-04 verification](VERIFICATION.md)
+accepted record. Feature inference, parameter persistence and type
+catalogues are deferred. GEO-04 has passed supplementary Windows/x64 MSVC
+qualification as well as the accepted Linux native, viewer and WASM checks.
+Windows/ARM64 and Windows viewer builds remain unverified for GEO-04; manual
+desktop operator verification was waived. See the permanent technical and
+acceptance record, including exact specimen measurements and reproduction
+commands: [GEO-04 accepted record](../docs/GEO-04.md).
