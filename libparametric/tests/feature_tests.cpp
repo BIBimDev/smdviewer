@@ -4,11 +4,13 @@
 
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
+#include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <BRepTools.hxx>
+#include <Bnd_Box.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
 
@@ -17,9 +19,12 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <iomanip>
 #include <iostream>
 #include <iterator>
 #include <limits>
+#include <numeric>
+#include <optional>
 #include <sstream>
 
 namespace {
@@ -47,6 +52,16 @@ void point(const SourceLocalTranslation& actual, double x, double y, double z) {
     close(actual.xMm, x);
     close(actual.yMm, y);
     close(actual.zMm, z);
+}
+
+PrismBoundsMm measuredBounds(const TopoDS_Shape& shape) {
+    Bnd_Box bounds;
+    BRepBndLib::AddOptimal(shape, bounds, false, false);
+    require(!bounds.IsVoid() && !bounds.IsOpen(), "test requires finite closed bounds");
+    PrismBoundsMm result{};
+    auto& [lo, hi] = result;
+    bounds.Get(lo.xMm, lo.yMm, lo.zMm, hi.xMm, hi.yMm, hi.zMm);
+    return result;
 }
 
 TopoDS_Solid box(double x, double y, double z, double dx, double dy, double dz) {
@@ -193,6 +208,46 @@ void attachments() {
     }
     const std::array intersecting{constituent(box(9, 0, 13, 3, 8, 7))};
     failed(translateParametricElement("", base(), {intersecting, {}}), Failure::FailedContainment, Role::Addition, 0);
+}
+
+void nearContact() {
+    const double side = measuredBounds(base().solid).maximum.xMm;
+    const double tolerance = std::max(g::distanceToleranceMm, g::booleanToleranceMm);
+    for (const double scale : {0.99, 1.0, 1.01, 10.0}) {
+        const std::array additions{constituent(box(side + scale * tolerance, -3, 13, 3, 8, 7))};
+        const double gap = measuredBounds(additions.front().solid).minimum.xMm - side;
+        require(gap > 0 && (scale != 10.0 || gap > tolerance), "test requires a positive measured gap");
+        const auto result = translateParametricElement("", base(), {additions, {}});
+        std::cout << "near-contact gap " << std::setprecision(17) << gap << std::setprecision(6) << " mm: ";
+        if (result.element) {
+            std::cout << "qualified within tolerance" << '\n';
+            require(gap <= g::distanceToleranceMm && gap <= g::booleanToleranceMm,
+                    "separation above the established tolerance must not produce attachment evidence");
+            require(result.failures.empty() && result.additions.size() == 1 &&
+                    result.element->additions.size() == 1 && result.element->additions.front().axis == Axis::X,
+                    "near-contact qualification must report one canonical X addition");
+            const auto& report = result.additions.front();
+            require(report.reference.role == Role::Addition && report.reference.index == 0 && report.sides.plusX &&
+                    !report.sides.minusX && !report.sides.minusY && !report.sides.plusY,
+                    "qualified near contact must describe only the +X side of the supplied addition");
+            equivalenceEvidence(report);
+            continue;
+        }
+
+        require(result.additions.empty() && result.failures.size() == 1,
+                "failed near contact must withhold the model and qualified attachment evidence");
+        const auto& diagnostic = result.failures.front();
+        require(diagnostic.reference.role == Role::Addition && diagnostic.reference.index == 0,
+                "near-contact diagnostic must identify the supplied addition");
+        if (scale != 10.0 && diagnostic.failure == Failure::KernelFailure) {
+            std::cout << "kernel failure or inconclusive operation ";
+        } else {
+            require(diagnostic.failure == Failure::UnresolvedAttachment,
+                    "expected geometric rejection for missing longitudinal attachment");
+            std::cout << "geometric rejection ";
+        }
+        printedFailure(diagnostic);
+    }
 }
 
 void offsetPlacement() {
@@ -417,8 +472,106 @@ void invalidInputs() {
     rejects(Failure::InvalidInput, [&] { regenerateRectangularFeature({{2, 2}, 1, {0, 0, 40}, Axis::X, Fidelity::Exact}, distantPrincipal); });
 }
 
+// Source-local bounds from GEO-05-INVESTIGATION.md. These identify the
+// expected geometry independently of the current OCCT traversal order.
+constexpr PrismBoundsMm s6Reduction{{-110, -250, 9380}, {110, 50, 10235}};
+constexpr PrismBoundsMm steppedHeadReduction{{-225, -225, 13050}, {225, 225, 13789.950230535907}};
+
+std::span<const PrismBoundsMm> unsupportedAdditionBounds(std::string_view filename) {
+    static constexpr PrismBoundsMm pocketHeadCut[]{
+        {{-700, -350, 4185}, {-350, 170, 4985}}
+    };
+    static constexpr PrismBoundsMm craneCorbels[]{
+        {{-650, -350, 4185}, {-300, 170, 4985}},
+        {{300, -350, 4185}, {650, 170, 4985}}
+    };
+    static constexpr PrismBoundsMm variableCorbels[]{
+        {{-700, -350, 4185}, {-350, 150, 4985}},
+        {{350, -350, 3415}, {700, 150, 4215}}
+    };
+    static constexpr PrismBoundsMm wideHead[]{
+        {{-400, -300, 4085}, {-300, 300, 4685}},
+        {{300, -300, 4085}, {400, 300, 4685}}
+    };
+    if (filename == "COL_1-POCKET_1-SIDECUT-HEAD_2SIDES-VARIABLECORBEL.smd") return pocketHeadCut;
+    if (filename == "COL_SINGLESIDE-CUT-HEAD_2-SIDES-CRANECORBEL.smd") return craneCorbels;
+    if (filename == "COL_SINGLESIDE-CUT-HEAD_3-SIDES-VARIABLECORBEL.smd") return variableCorbels;
+    if (filename == "COL_PLAIN_WIDE-HEAD.smd") return wideHead;
+    throw std::runtime_error("missing unsupported-addition inventory for " + std::string(filename));
+}
+
+bool samePoint(const SourceLocalTranslation& a, const SourceLocalTranslation& b) {
+    return std::abs(a.xMm - b.xMm) <= g::distanceToleranceMm &&
+           std::abs(a.yMm - b.yMm) <= g::distanceToleranceMm &&
+           std::abs(a.zMm - b.zMm) <= g::distanceToleranceMm;
+}
+
+std::vector<std::size_t> inventoryReferences(std::span<const g::BooleanSolid> inputs,
+                                             std::span<const PrismBoundsMm> inventory) {
+    std::vector<PrismBoundsMm> measured;
+    for (const auto& input : inputs) measured.push_back(measuredBounds(input.solid));
+    std::vector<std::size_t> references;
+    for (const auto& expected : inventory) {
+        std::optional<std::size_t> match;
+        for (std::size_t i = 0; i < measured.size(); ++i) {
+            if (samePoint(measured[i].minimum, expected.minimum) &&
+                samePoint(measured[i].maximum, expected.maximum)) {
+                require(!match, "inventory bounds match multiple current inputs");
+                match = i;
+            }
+        }
+        require(match.has_value(), "no current input matches the inventory bounds");
+        require(std::ranges::find(references, *match) == references.end(),
+                "inventory entries must match distinct current inputs");
+        references.push_back(*match);
+    }
+    return references;
+}
+
+void verifySpecimenRejections(const ElementTranslation& result, const FeatureInputs& input,
+                              const g::PrincipalPrismCandidate& principal, Role rejectedRole,
+                              Failure reason, std::span<const PrismBoundsMm> rejectedBounds) {
+    const auto rejected = inventoryReferences(
+        rejectedRole == Role::Addition ? input.additions : input.reductions, rejectedBounds);
+    require(!result.element, "failure must withhold complete model");
+    for (const auto& diagnostic : result.failures) printedFailure(diagnostic);
+    require(result.failures.size() == rejected.size(), "wrong number of specimen rejections");
+    for (const auto reference : rejected) {
+        require(std::ranges::count_if(result.failures, [&](const auto& diagnostic) {
+            return diagnostic.failure == reason && diagnostic.reference.role == rejectedRole &&
+                   diagnostic.reference.index == reference;
+        }) == 1, "expected exactly one rejection with the reason, role and current input matched by inventory bounds");
+    }
+
+    const auto& lo = principal.minimumLocalMm;
+    const auto& hi = principal.maximumLocalMm;
+    const auto verifySuccesses = [&](Role role, auto references, const auto& reports) {
+        const auto excluded = role == rejectedRole ? std::span<const std::size_t>{rejected} : std::span<const std::size_t>{};
+        require(reports.size() == references.size() - excluded.size(), "wrong number of successful constituents");
+        std::vector<bool> reported(references.size(), false);
+        for (const auto& report : reports) {
+            const auto index = report.reference.index;
+            require(report.reference.role == role && index < references.size() &&
+                    std::ranges::find(excluded, index) == excluded.end() && !reported[index],
+                    "report must identify a distinct, successful current input");
+            reported[index] = true;
+            const auto bounds = measuredBounds(references[index].solid);
+            const auto checkRelative = [&](const auto& actual, const auto& source) {
+                point(actual, source.xMm - std::midpoint(lo.x, hi.x),
+                      source.yMm - std::midpoint(lo.y, hi.y), source.zMm - lo.z);
+            };
+            checkRelative(report.principalRelativeBounds.minimum, bounds.minimum);
+            checkRelative(report.principalRelativeBounds.maximum, bounds.maximum);
+            require(!report.conservative, "successful constituents in rejected specimens must be exact");
+            equivalenceEvidence(report);
+        }
+    };
+    verifySuccesses(Role::Addition, input.additions, result.additions);
+    verifySuccesses(Role::Reduction, input.reductions, result.reductions);
+}
+
 void verifyS6(const ElementTranslation& result, const g::PrincipalPrismCandidate& principal,
-              const g::BooleanDecomposition& decomposition) {
+              const FeatureInputs& input, std::size_t authorizedIndex) {
     const auto& feature = result.element->reductions.front();
     require(feature.axis == Axis::Y && feature.fidelity == Fidelity::ConservativeReduction, "S6 Y and conservative");
     close(feature.type.bxMm, 220);
@@ -428,6 +581,8 @@ void verifyS6(const ElementTranslation& result, const g::PrincipalPrismCandidate
     close(feature.start.yMm, -250);
     close(feature.start.zMm, 11107.5);
     const auto& report = result.reductions.front();
+    require(report.reference.role == Role::Reduction && report.reference.index == authorizedIndex,
+            "S6 report must identify the explicitly authorized current reduction");
     require(report.sides.minusY && !report.sides.plusY && !report.sides.minusX && !report.sides.plusX,
             "S6 opening must come from original R");
     require(report.conservative.has_value(), "S6 conservative report");
@@ -449,7 +604,7 @@ void verifyS6(const ElementTranslation& result, const g::PrincipalPrismCandidate
     for (const auto& residual : sorted) close(residual.volumeMm3, 2565000, 1e-5);
 
     const auto regenerated = regenerateRectangularFeature(feature, result.element->principal);
-    const auto& original = decomposition.reductions.front().solid;
+    const auto& original = input.reductions[authorizedIndex].solid;
     require(g::directedSolidDifference(original, regenerated).empty() &&
             g::directedSolidDifference(regenerated, principal.solid).empty(), "S6 independent containment");
     const auto residuals = g::directedSolidDifference(regenerated, original);
@@ -499,11 +654,14 @@ void specimen(const std::filesystem::path& path, std::string_view expectation,
         return result;
     };
     const auto aBefore = inspect(decomposition.extensions), rBefore = inspect(decomposition.reductions);
-    const std::array<std::size_t, 1> authorization{0};
-    const FeatureInputs input{decomposition.extensions, decomposition.reductions,
-        expectation == "conservative" ? std::span<const std::size_t>{authorization} : std::span<const std::size_t>{}};
-    const auto result = translateParametricElement(path.filename().string(), principal, input);
-    std::cout << path.filename().string() << " A=" << input.additions.size() << " R=" << input.reductions.size()
+    const auto filename = path.filename().string();
+    std::vector<std::size_t> authorization;
+    if (expectation == "conservative") {
+        authorization = inventoryReferences(decomposition.reductions, {&s6Reduction, 1});
+    }
+    const FeatureInputs input{decomposition.extensions, decomposition.reductions, authorization};
+    const auto result = translateParametricElement(filename, principal, input);
+    std::cout << filename << " A=" << input.additions.size() << " R=" << input.reductions.size()
               << " qualified A=" << result.additions.size() << " R=" << result.reductions.size() << '\n';
     if (expectation == "conservative" || expectation == "exact" || expectation == "exact-nonnominal") {
         for (const auto& failure : result.failures) printedFailure(failure);
@@ -518,27 +676,29 @@ void specimen(const std::filesystem::path& path, std::string_view expectation,
             equivalenceEvidence(report);
             require(report.conservative.has_value() == (expectation == "conservative"), "unexpected fidelity");
         }
-        if (expectation == "conservative") verifyS6(result, principal, decomposition);
+        if (expectation == "conservative") verifyS6(result, principal, input, authorization.front());
         if (expectation == "exact-nonnominal") {
             require(std::ranges::any_of(result.element->additions, [](const auto& feature) {
                 return feature.axis == Axis::Y && std::abs(feature.lengthMm - 480.000055) <= 1e-9;
             }), "four-side specimen must preserve its nonnominal length");
         }
     } else if (expectation == "authorization") {
-        failed(result, Failure::MissingAuthorization, Role::Reduction, 0);
-        require(result.failures.size() == 1 &&
-                result.additions.size() == decomposition.extensions.size(), "only nonrectangular reduction prevents translation");
+        const auto& expected = filename == "COL_SINGLE-POCKET_DOUBLE-CORBEL.smd" ? s6Reduction : steppedHeadReduction;
+        verifySpecimenRejections(result, input, principal, Role::Reduction, Failure::MissingAuthorization, {&expected, 1});
+    } else if (expectation == "unsupported") {
+        const auto expected = unsupportedAdditionBounds(filename);
+        verifySpecimenRejections(result, input, principal, Role::Addition, Failure::UnsupportedFamily, expected);
+
+        auto additions = decomposition.extensions;
+        auto reductions = decomposition.reductions;
+        std::ranges::reverse(additions);
+        std::ranges::reverse(reductions);
+        const FeatureInputs reversed{additions, reductions};
+        std::cout << "reversed constituent collections" << '\n';
+        const auto reversedResult = translateParametricElement(filename, principal, reversed);
+        verifySpecimenRejections(reversedResult, reversed, principal, Role::Addition, Failure::UnsupportedFamily, expected);
     } else {
-        const std::size_t first = expectation == "unsupported-first" ? 0 : 1;
-        failed(result, Failure::UnsupportedFamily, Role::Addition, first);
-        const auto count = path.filename() == "COL_1-POCKET_1-SIDECUT-HEAD_2SIDES-VARIABLECORBEL.smd" ? 1u : 2u;
-        require(result.failures.size() == count && std::ranges::all_of(result.failures, [](const auto& failure) {
-            return failure.failure == Failure::UnsupportedFamily && failure.reference.role == Role::Addition;
-        }), "expected unsupported addition diagnostics only");
-        if (count == 2) {
-            require(result.failures[1].reference.index == first + 1, "second unsupported addition reference");
-        }
-        require(result.reductions.size() == decomposition.reductions.size(), "exact reductions qualify independently");
+        throw std::runtime_error("unknown specimen expectation");
     }
     require(snapshot(source.solid) == sourceBefore && snapshot(principal.solid) == principalBefore &&
             inspect(decomposition.extensions) == aBefore && inspect(decomposition.reductions) == rBefore &&
@@ -551,7 +711,7 @@ int main(int argc, char** argv) {
         if (argc == 5) specimen(argv[1], argv[2], std::stoul(argv[3]), std::stoul(argv[4]));
         else if (argc == 2) {
             const std::string_view name = argv[1];
-            if (name == "attachments") { attachments(); offsetPlacement(); }
+            if (name == "attachments") { attachments(); nearContact(); offsetPlacement(); }
             else if (name == "reduction-axes") reductionAxes();
             else if (name == "exact-controls") exactControls();
             else if (name == "conservative-controls") conservativeControls();

@@ -150,8 +150,9 @@ used without healing, snapping, rounding or sliver removal.
 ## Specimen qualification
 
 The 13 fixtures contain 40 reference constituents in total. The extra
-unauthorized S6 invocation is a negative control on the same fixture. Input
-indices in the rejection column describe the recorded Linux run.
+unauthorized S6 invocation is a negative control on the same fixture. Rejected
+constituents are identified by source-local inventory bounds. CTest prints
+their corresponding current-input indices.
 
 | CTest suffix after `geo05-specimen-` | Specimen | A/R | Outcome |
 | --- | --- | --: | --- |
@@ -162,13 +163,13 @@ indices in the rejection column describe the recorded Linux run.
 | pocket-corbel | `COL_SINGLE-POCKET_SINGLE-CORBEL_02.smd` | 1/1 | Exact |
 | four-sides | `COL_4-SIDES_VARIABLECORBEL.smd` | 9/0 | Exact, including positive Y length about 480.000055 mm |
 | pocket-two-sides | `COL_SINGLEPOCKET_2-SIDES-VARIABLECORBEL.smd` | 2/1 | Exact |
-| s6-authorized | `COL_SINGLE-POCKET_DOUBLE-CORBEL.smd` | 2/1 | Two exact additions and authorized conservative R[0] |
-| pocket-head-cut | `COL_1-POCKET_1-SIDECUT-HEAD_2SIDES-VARIABLECORBEL.smd` | 2/2 | Unsupported A[1]. Both reductions individually qualify. |
-| crane-corbels | `COL_SINGLESIDE-CUT-HEAD_2-SIDES-CRANECORBEL.smd` | 2/1 | Unsupported A[0] and A[1] |
-| head-cut-variable | `COL_SINGLESIDE-CUT-HEAD_3-SIDES-VARIABLECORBEL.smd` | 3/1 | Unsupported A[1] and A[2] |
-| stepped-head | `COL_STEPPED-HEAD_3-SIDES_DOUBLE-CORBEL.smd` | 6/1 | Missing authorization for nonrectangular R[0]. HO02 established geometric envelope eligibility. |
-| wide-head | `COL_PLAIN_WIDE-HEAD.smd` | 2/0 | Unsupported A[0] and A[1] |
-| s6-unauthorized | `COL_SINGLE-POCKET_DOUBLE-CORBEL.smd` | 2/1 | Missing authorization for nonrectangular R[0] |
+| s6-authorized | `COL_SINGLE-POCKET_DOUBLE-CORBEL.smd` | 2/1 | Two exact additions and one authorized conservative reduction |
+| pocket-head-cut | `COL_1-POCKET_1-SIDECUT-HEAD_2SIDES-VARIABLECORBEL.smd` | 2/2 | Unsupported negative-X inclined addition. Both reductions individually qualify. |
+| crane-corbels | `COL_SINGLESIDE-CUT-HEAD_2-SIDES-CRANECORBEL.smd` | 2/1 | Unsupported inclined additions on both X sides |
+| head-cut-variable | `COL_SINGLESIDE-CUT-HEAD_3-SIDES-VARIABLECORBEL.smd` | 3/1 | Unsupported inclined additions on both X sides |
+| stepped-head | `COL_STEPPED-HEAD_3-SIDES_DOUBLE-CORBEL.smd` | 6/1 | Missing authorization for the stepped reduction. HO02 established geometric envelope eligibility. |
+| wide-head | `COL_PLAIN_WIDE-HEAD.smd` | 2/0 | Unsupported inclined additions on both X sides |
+| s6-unauthorized | `COL_SINGLE-POCKET_DOUBLE-CORBEL.smd` | 2/1 | Missing authorization for the tapered reduction |
 
 S6 uses +Y, a 220 × 855 mm profile, 300 mm extrusion and a principal-relative
 start of `(0, −250, 11107.5) mm`. The −Y opening is established on the original
@@ -284,6 +285,33 @@ npm run test:wasm-build
 | 33 | Pass. Fresh geometry-only and combined headless builds. |
 | 34 | Pass. Standalone parser WASM build, 105 ABI checks and both build guards. |
 | 35 | Linux pass. Supplementary Windows x64/MSVC with OCCT 8.0.1 exactly awaits independent review. |
+
+### GEO-05-R01 review verification
+
+The four specimens with unsupported additions match each rejected solid
+uniquely to the investigation's source-local bounds within `1e-7 mm`.
+The tests repeat translation with both constituent spans reversed and check
+failure kind, role, current-input index, rejection count and the exact
+successful reports for the remaining inputs. The same bounds method resolves
+the stepped-head and S6 authorization diagnostics. S6's authorization is
+passed only for the matched reduction in its current input span.
+
+The attachment test uses X-separated boxes and measures the actual gap with
+`BRepBndLib::AddOptimal()` without triangulation or tolerance inflation. On
+Linux/GCC with OCCT 8.0.1, the measured gaps of approximately
+`9.90e-8 mm` and `9.99999994e-8 mm` qualified with +X side evidence. The
+second value is the double-precision result for the nominal `1e-7 mm` gap.
+The measured gaps of approximately `1.01e-7 mm` and `1.00e-6 mm` returned
+`UnresolvedAttachment`, with no qualified attachment report. The latter
+control requires geometric rejection. Near-boundary cases report any
+`KernelFailure` separately and require the model to be withheld in that case.
+No kernel failures occurred in this run. Production geometry and its
+tolerances were unchanged.
+
+The combined Release build passed all 20 focused GEO-05 CTests and all 50
+combined native CTests using the commands above. These corrections add no
+CTest registrations. All 24 tracked fixture SHA-256 hashes matched before
+and after verification.
 
 ### HO02 predecessor evidence
 
