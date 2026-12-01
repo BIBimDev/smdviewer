@@ -1,5 +1,7 @@
 #include "smd_parametric/occt_adapter.hpp"
 #include "rectangular_prism_detail.hpp"
+#include "occt_detail.hpp"
+#include "smd_geometry/solid_comparison.hpp"
 
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
@@ -20,14 +22,16 @@
 
 namespace smd_parametric {
 namespace {
-[[noreturn]] void fail(const char* stage, const std::string& reason) {
-    throw std::runtime_error(std::string("GEO-04 [") + stage + "]: " + reason);
+using Failure = smd_geometry::SolidComparisonFailure;
+[[noreturn]] void fail(const char* stage, const std::string& reason,
+                       Failure kind = Failure::GeometricMismatch) {
+    throw smd_geometry::SolidComparisonError(kind, std::string("GEO-04 [") + stage + "]: " + reason);
 }
 
 [[noreturn]] void failOcct(const char* stage, const Standard_Failure& error) {
     std::string reason = error.ExceptionType();
     if (const char* message = error.what(); message && *message) reason += std::string(": ") + message;
-    fail(stage, reason);
+    fail(stage, reason, Failure::KernelFailure);
 }
 
 bool finite(const SourceLocalTranslation& point) {
@@ -80,14 +84,14 @@ void compareVolume(double measured, double analytical, const char* what) {
 }
 
 PrismSolidMeasurement measure(const TopoDS_Solid& solid, const char* stage) {
-    if (solid.IsNull()) fail(stage, "null solid");
+    if (solid.IsNull()) fail(stage, "null solid", Failure::InvalidSolid);
     try {
         BRepBuilderAPI_Copy copy(solid, true, false);
-        if (!copy.IsDone() || copy.Shape().IsNull()) fail(stage, "deep copy failed");
+        if (!copy.IsDone() || copy.Shape().IsNull()) fail(stage, "deep copy failed", Failure::KernelFailure);
         const auto& working = copy.Shape();
         Bnd_Box box;
         BRepBndLib::AddOptimal(working, box, false, false);
-        if (box.IsVoid() || box.IsOpen()) fail(stage, "solid has void or open bounds");
+        if (box.IsVoid() || box.IsOpen()) fail(stage, "solid has void or open bounds", Failure::KernelFailure);
         PrismSolidMeasurement result{};
         auto& [lo, hi] = result.bounds;
         box.Get(lo.xMm, lo.yMm, lo.zMm, hi.xMm, hi.yMm, hi.zMm);
@@ -108,8 +112,8 @@ PrismSolidMeasurement measure(const TopoDS_Solid& solid, const char* stage) {
 void validateSolid(const TopoDS_Solid& solid, const char* stage) {
     try {
         (void)smd_geometry::validatedSolidVolumeMm3(solid);
-    } catch (const std::runtime_error& error) {
-        fail(stage, error.what());
+    } catch (const smd_geometry::SolidComparisonError& error) {
+        fail(stage, error.what(), error.kind());
     }
 }
 
@@ -126,11 +130,23 @@ smd_geometry::ReconstructionVerification verify(const TopoDS_Solid& reference,
                                                const char* stage) {
     try {
         return smd_geometry::verifySolidEquivalence(reference, regenerated);
-    } catch (const std::runtime_error& error) {
-        fail(stage, error.what());
+    } catch (const smd_geometry::SolidComparisonError& error) {
+        fail(stage, error.what(), error.kind());
     }
 }
 } // namespace
+
+TopoDS_Solid detail::makeRectangularSolid(const SourceLocalTranslation& minimum,
+                                         const SourceLocalTranslation& dimensions) {
+    const auto& [x, y, z] = minimum;
+    const auto& [dx, dy, dz] = dimensions;
+    BRepPrimAPI_MakeBox builder(gp_Pnt(x, y, z), dx, dy, dz);
+    const TopoDS_Solid solid = builder.Solid();
+    if (!builder.IsDone() || solid.IsNull()) {
+        throw smd_geometry::SolidComparisonError(Failure::KernelFailure, "box construction failed");
+    }
+    return solid;
+}
 
 RectangularPrismInstance recoverRectangularPrism(const smd_geometry::PrincipalPrismCandidate& candidate) {
     constexpr auto stage = "candidate-metadata";
@@ -156,10 +172,13 @@ TopoDS_Solid regenerateRectangularPrism(const RectangularPrismInstance& prism) {
     const double analyticalVolume = volumeMm3(prism);
     constexpr auto stage = "regeneration";
     try {
-        const auto [x, y, z] = detail::placedBounds(prism).minimum;
-        BRepPrimAPI_MakeBox box(gp_Pnt(x, y, z), prism.type.bxMm, prism.type.byMm, prism.lengthMm);
-        const TopoDS_Solid solid = box.Solid();
-        if (!box.IsDone() || solid.IsNull()) fail(stage, "box construction failed");
+        const auto solid = [&] {
+            try {
+                return detail::makeRectangularSolid(detail::placedBounds(prism).minimum, parameterDimensions(prism));
+            } catch (const smd_geometry::SolidComparisonError& error) {
+                fail(stage, error.what(), error.kind());
+            }
+        }();
         validateSolid(solid, stage);
         checkMeasurement(prism, measure(solid, stage), analyticalVolume, "regenerated");
         return solid;

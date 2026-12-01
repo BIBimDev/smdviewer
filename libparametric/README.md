@@ -1,4 +1,4 @@
-# GEO-04 — RectangularPrism
+# Native parametric geometry — RectangularPrism
 
 The native parametric module recovers engineering parameters from the GEO-03A
 principal body B and uses them to construct a new solid Bp. The original SMD
@@ -117,14 +117,49 @@ comparing Bp with the parameter-generated prism. Both comparison stages retain
 the underlying GEO-03B diagnostics. The adapter reports measurement failures
 under `[placement]`, `[dimensions]` or `[volume]`.
 
+## Feature collections (GEO-05)
+
+GEO-05 adds `features.hpp` to the dependency-free contract. Each
+`RectangularFeatureInstance` holds a `RectangularPrismType` by value,
+extrusion length, starting-section centre relative to B, axis and fidelity.
+Feature `bxMm` and `byMm` are the ordered U and V profile dimensions. The
+right-handed frames (U, V, W) are (+Y, +Z, +X) for X and (+X, −Z, +Y) for Y.
+The existing principal frame is (+X, +Y, +Z). The section centre is at the
+minimum coordinate along the extrusion axis.
+
+Use the OCCT adapter with the original GEO-03A candidate and GEO-03B
+collections.
+
+```cpp
+#include <smd_parametric/feature_adapter.hpp>
+
+const smd_parametric::FeatureInputs inputs{decomposition.extensions, decomposition.reductions};
+const auto result = smd_parametric::translateParametricElement(basename, candidate, inputs);
+if (result.element) {
+    const auto& model = *result.element;
+    for (const auto& feature : model.additions) {
+        const auto solid = smd_parametric::regenerateRectangularFeature(feature, model.principal);
+        // Use solid in source-local millimetres.
+    }
+}
+```
+
+An empty authorization span selects exact-only. Pass the zero-based indices of
+individually authorized reductions as the third member of `FeatureInputs`.
+An authorized nonrectangular reduction may qualify as a conservative rectangle
+only if `R ⊆ Rh ⊆ B` and the regenerated envelope qualifies independently.
+`FeatureQualification` carries input correspondence, sweep-side evidence and
+the intentional residual report where applicable. A failed constituent
+withholds the complete model. `qualifyRectangularFeature()` checks a caller's
+supplied solid and canonical metadata against the original input. The result
+keeps the parameter contract independent of OCCT.
+
 ## Qualification scope
 
-Use the accepted GEO-03A pipeline and its principal body B. The implementation
-covers one geometric family, identity orientation and the six specimens in the
-accepted record. Feature inference, parameter persistence and type
-catalogues are deferred. GEO-04 has passed supplementary Windows/x64 MSVC
-qualification as well as the accepted Linux native, viewer and WASM checks.
-Windows/ARM64 and Windows viewer builds remain unverified for GEO-04; manual
-desktop operator verification was waived. See the permanent technical and
-acceptance record, including exact specimen measurements and reproduction
-commands: [GEO-04 accepted record](../docs/GEO-04.md).
+The principal requires the accepted GEO-03A pipeline. GEO-04 covers the six
+specimens in its accepted support record and has Linux and Windows x64/MSVC
+qualification. GEO-05 applies the same family to transverse feature
+constituents. Complete-element assembly, parameter persistence and type
+catalogues are separate work. Primary GEO-05 Linux verification and specimen
+outcomes are recorded below. Supplementary Windows review remains pending.
+[GEO-04 accepted record](../docs/GEO-04.md) · [GEO-05 implementation and verification](../docs/GEO-05.md)

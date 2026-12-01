@@ -1,4 +1,5 @@
 #include "smd_geometry/boolean_decomposition.hpp"
+#include "smd_geometry/solid_comparison.hpp"
 
 #include <BRepAlgoAPI_BooleanOperation.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
@@ -25,8 +26,13 @@ namespace smd_geometry {
 namespace {
 using ShapeMap = NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>;
 struct TrackedShape { TopoDS_Shape shape; std::vector<BooleanFace> faces; };
-[[noreturn]] void fail(const std::string& stage, const std::string& reason) {
-    throw std::runtime_error("GEO-03B [" + stage + "]: " + reason);
+using Failure = SolidComparisonFailure;
+[[noreturn]] void fail(const std::string& stage, const std::string& reason,
+                       Failure kind = Failure::KernelFailure) {
+    throw SolidComparisonError(kind, "GEO-03B [" + stage + "]: " + reason);
+}
+[[noreturn]] void invalidSolid(const std::string& stage, const std::string& reason) {
+    fail(stage, reason, Failure::InvalidSolid);
 }
 ShapeMap facesOf(const TopoDS_Shape& shape) {
     ShapeMap faces; TopExp::MapShapes(shape, TopAbs_FACE, faces); return faces;
@@ -45,7 +51,7 @@ TrackedShape copy(const TrackedShape& input, const std::string& stage) {
 }
 void connectedShell(const TopoDS_Shape& shell, const std::string& stage) {
     const auto faces = facesOf(shell);
-    if (faces.IsEmpty()) fail(stage, "solid has no boundary faces");
+    if (faces.IsEmpty()) invalidSolid(stage, "solid has no boundary faces");
     std::vector<bool> reached(static_cast<std::size_t>(faces.Extent()), false);
     reached[0] = true;
     for (int pass = 0; pass < faces.Extent(); ++pass) {
@@ -59,10 +65,10 @@ void connectedShell(const TopoDS_Shape& shell, const std::string& stage) {
             }
         }
     }
-    if (std::find(reached.begin(), reached.end(), false) != reached.end()) fail(stage, "disconnected solid boundary");
+    if (std::find(reached.begin(), reached.end(), false) != reached.end()) invalidSolid(stage, "disconnected solid boundary");
 }
 double validSolid(const TopoDS_Solid& solid, const std::string& stage) {
-    if (!BRepCheck_Analyzer(solid, true, false, true).IsValid()) fail(stage, "invalid solid");
+    if (!BRepCheck_Analyzer(solid, true, false, true).IsValid()) invalidSolid(stage, "invalid solid");
     // Check geometry on an additional copy, so checker state cannot escape.
     const auto checkCopy = copy({solid, {}}, stage);
     BOPAlgo_CheckerSI checker; checker.SetLevelOfCheck(5);
@@ -72,7 +78,7 @@ double validSolid(const TopoDS_Solid& solid, const std::string& stage) {
         std::ostringstream report; checker.DumpErrors(report); checker.DumpWarnings(report);
         fail(stage, "solid interference check failed/inconclusive: " + report.str());
     }
-    if (!checker.DS().Interferences().IsEmpty()) fail(stage, "solid boundary self-interference");
+    if (!checker.DS().Interferences().IsEmpty()) invalidSolid(stage, "solid boundary self-interference");
     // Exactly one outward connected shell; optional inward cavity shells must
     // lie inside it and outside one another. No disconnected solids hidden in
     // a single TopoDS_Solid, and no arbitrary single-shell-only restriction.
@@ -80,34 +86,34 @@ double validSolid(const TopoDS_Solid& solid, const std::string& stage) {
     std::vector<TopoDS_Solid> cavities;
     for (TopoDS_Iterator it(solid); it.More(); it.Next()) {
         if (it.Value().ShapeType() != TopAbs_SHELL || !BRep_Tool::IsClosed(it.Value()))
-            fail(stage, "solid contains an open or unexpected boundary child");
+            invalidSolid(stage, "solid contains an open or unexpected boundary child");
         connectedShell(it.Value(), stage);
         auto shell = TopoDS::Shell(copy({it.Value(), {}}, stage).shape);
         auto enclosed = BRepBuilderAPI_MakeSolid(shell).Solid();
         BRepClass3d_SolidClassifier shellClassifier(enclosed); shellClassifier.PerformInfinitePoint(booleanToleranceMm);
         if (shellClassifier.State() == TopAbs_OUT) {
-            if (!outer.IsNull()) fail(stage, "multiple outward shells/disconnected solid material");
+            if (!outer.IsNull()) invalidSolid(stage, "multiple outward shells/disconnected solid material");
             outer = enclosed;
         } else if (shellClassifier.State() == TopAbs_IN) {
             enclosed.Reverse(); cavities.push_back(enclosed);
         } else fail(stage, "indeterminate shell orientation");
     }
-    if (outer.IsNull()) fail(stage, "missing outward shell");
+    if (outer.IsNull()) invalidSolid(stage, "missing outward shell");
     for (std::size_t i = 0; i < cavities.size(); ++i) {
         ShapeMap vertices; TopExp::MapShapes(cavities[i], TopAbs_VERTEX, vertices);
-        if (vertices.IsEmpty()) fail(stage, "cavity has no vertices");
+        if (vertices.IsEmpty()) invalidSolid(stage, "cavity has no vertices");
         const auto p = BRep_Tool::Pnt(TopoDS::Vertex(vertices(1)));
         BRepClass3d_SolidClassifier inOuter(outer, p, booleanToleranceMm);
-        if (inOuter.State() != TopAbs_IN) fail(stage, "cavity outside outer shell");
+        if (inOuter.State() != TopAbs_IN) invalidSolid(stage, "cavity outside outer shell");
         for (std::size_t j = 0; j < cavities.size(); ++j) if (j != i) {
             BRepClass3d_SolidClassifier inOther(cavities[j], p, booleanToleranceMm);
-            if (inOther.State() != TopAbs_OUT) fail(stage, "nested/overlapping cavity shells");
+            if (inOther.State() != TopAbs_OUT) invalidSolid(stage, "nested/overlapping cavity shells");
         }
     }
     BRepClass3d_SolidClassifier classifier(solid); classifier.PerformInfinitePoint(booleanToleranceMm);
-    if (classifier.State() != TopAbs_OUT) fail(stage, "solid infinity is not OUT");
+    if (classifier.State() != TopAbs_OUT) invalidSolid(stage, "solid infinity is not OUT");
     GProp_GProps properties; BRepGProp::VolumeProperties(solid, properties, true, false, false);
-    if (!std::isfinite(properties.Mass()) || properties.Mass() <= 0) fail(stage, "nonpositive or non-finite solid volume");
+    if (!std::isfinite(properties.Mass()) || properties.Mass() <= 0) invalidSolid(stage, "nonpositive or non-finite solid volume");
     return properties.Mass();
 }
 // Only an actually empty compound is empty. Never turn a null, face, wire,
@@ -118,7 +124,7 @@ void collect(const TopoDS_Shape& shape, std::vector<BooleanSolid>& solids, const
         solids.push_back({TopoDS::Solid(shape), validSolid(TopoDS::Solid(shape), stage), {}});
     } else if (shape.ShapeType() == TopAbs_COMPOUND) {
         for (TopoDS_Iterator it(shape); it.More(); it.Next()) collect(it.Value(), solids, stage);
-    } else fail(stage, "unexpected lower-dimensional or non-solid result, type=" + std::to_string(shape.ShapeType()));
+    } else fail(stage, "unexpected lower-dimensional or non-solid result, type=" + std::to_string(shape.ShapeType()), Failure::GeometricMismatch);
 }
 std::vector<BooleanSolid> solidsOf(const TrackedShape& input, const std::string& stage) {
     try {
@@ -175,7 +181,8 @@ TrackedShape booleanOp(const TrackedShape& left, const TrackedShape& right, BOPA
         BRepAlgoAPI_BooleanOperation op;
         NCollection_List<TopoDS_Shape> args, tools; args.Append(a.shape); tools.Append(b.shape);
         op.SetArguments(args); op.SetTools(tools); op.SetOperation(operation);
-        op.SetNonDestructive(true); op.SetRunParallel(false); op.SetToFillHistory(true);
+        const bool trackFaces = history || !a.faces.empty() || !b.faces.empty();
+        op.SetNonDestructive(true); op.SetRunParallel(false); op.SetToFillHistory(trackFaces);
         op.SetFuzzyValue(booleanToleranceMm); op.Build();
         if (!op.IsDone() || op.HasErrors() || op.HasWarnings() || op.Shape().IsNull()) {
             std::ostringstream report; op.DumpErrors(report); op.DumpWarnings(report);
@@ -183,6 +190,7 @@ TrackedShape booleanOp(const TrackedShape& left, const TrackedShape& right, BOPA
         }
         if (op.FuzzyValue() != booleanToleranceMm) fail(stage, "unexpected Boolean tolerance");
         TrackedShape result{op.Shape(), {}};
+        if (!trackFaces) return result;
         const auto faces = facesOf(result.shape);
         for (int i = 1; i <= faces.Extent(); ++i) result.faces.push_back({TopoDS::Face(faces(i)), {}});
         for (const auto* operand : {&a, &b}) for (const auto& f : operand->faces) {
@@ -226,7 +234,7 @@ std::size_t coveredFaces(const TrackedShape& from, const TrackedShape& by, const
         TrackedShape remaining{faces(i), {}};
         for (int j = 1; j <= tools.Extent() && !emptyTopology(remaining.shape); ++j)
             remaining = booleanOp(remaining, {tools(j), {}}, BOPAlgo_CUT, stage);
-        if (!emptyTopology(remaining.shape)) fail(stage, "uncovered bounded face (verification index " + std::to_string(i-1) + ", not source identity)");
+        if (!emptyTopology(remaining.shape)) fail(stage, "uncovered bounded face (verification index " + std::to_string(i-1) + ", not source identity)", Failure::GeometricMismatch);
     }
     return static_cast<std::size_t>(faces.Extent());
 }
@@ -236,19 +244,68 @@ ReconstructionVerification verify(const TrackedShape& source, const TrackedShape
     ReconstructionVerification result;
     const auto missing = booleanOp(source, reconstructed, BOPAlgo_CUT, "verify-source-minus-reconstructed");
     const auto extra = booleanOp(reconstructed, source, BOPAlgo_CUT, "verify-reconstructed-minus-source");
-    result.sourceMinusReconstructedSolids = solidsOf(missing, "verify-source-minus-reconstructed").size();
-    result.reconstructedMinusSourceSolids = solidsOf(extra, "verify-reconstructed-minus-source").size();
+    try {
+        result.sourceMinusReconstructedSolids = solidsOf(missing, "verify-source-minus-reconstructed").size();
+        result.reconstructedMinusSourceSolids = solidsOf(extra, "verify-reconstructed-minus-source").size();
+    } catch (const SolidComparisonError& error) {
+        if (error.kind() == Failure::InvalidSolid) {
+            fail("verify-residuals", std::string("invalid Boolean result: ") + error.what());
+        }
+        throw;
+    }
     if (result.sourceMinusReconstructedSolids || result.reconstructedMinusSourceSolids)
         fail("verify-residuals", "solid material remains: S\\S'=" + std::to_string(result.sourceMinusReconstructedSolids) +
-             ", S'\\S=" + std::to_string(result.reconstructedMinusSourceSolids));
+             ", S'\\S=" + std::to_string(result.reconstructedMinusSourceSolids), Failure::GeometricMismatch);
     result.sourceFacesCovered = coveredFaces(source, reconstructed, "verify-boundary-source");
     result.reconstructedFacesCovered = coveredFaces(reconstructed, source, "verify-boundary-reconstructed");
     result.volumeDifferenceMm3 = r[0].volumeMm3 - s[0].volumeMm3;
     if (std::abs(result.volumeDifferenceMm3) > reconstructionVolumeToleranceMm3)
-        fail("verify-volume", "volume difference exceeds reporting tolerance (mm^3)");
+        fail("verify-volume", "volume difference exceeds reporting tolerance (mm^3)", Failure::GeometricMismatch);
     return result;
 }
+std::vector<SolidResidual> compareMaterial(const TopoDS_Solid& left, const TopoDS_Solid& right,
+                                           BOPAlgo_Operation operation, const char* stage) {
+    const auto result = booleanOp({left, {}}, {right, {}}, operation, stage);
+    std::vector<SolidResidual> residuals;
+    try {
+        for (const auto& solid : solidsOf(result, stage)) {
+            residuals.push_back({solid.solid, solid.volumeMm3});
+        }
+    } catch (const SolidComparisonError& error) {
+        if (error.kind() == Failure::InvalidSolid) {
+            fail(stage, std::string("invalid Boolean result: ") + error.what());
+        }
+        throw;
+    }
+    return residuals;
+}
 } // namespace
+
+std::vector<SolidResidual> directedSolidDifference(const TopoDS_Solid& left, const TopoDS_Solid& right) {
+    return compareMaterial(left, right, BOPAlgo_CUT, "directed-solid-difference");
+}
+
+std::vector<SolidResidual> commonSolidMaterial(const TopoDS_Solid& left, const TopoDS_Solid& right) {
+    return compareMaterial(left, right, BOPAlgo_COMMON, "common-solid-material");
+}
+
+bool hasPositiveCommonFaceArea(const TopoDS_Face& left, const TopoDS_Face& right) {
+    constexpr auto stage = "bounded-common-face";
+    const auto common = booleanOp({left, {}}, {right, {}}, BOPAlgo_COMMON, stage);
+    try {
+        const auto faces = facesOf(common.shape);
+        bool positive = false;
+        for (int i = 1; i <= faces.Extent(); ++i) {
+            GProp_GProps area;
+            BRepGProp::SurfaceProperties(faces(i), area, true, false);
+            if (!std::isfinite(area.Mass()) || area.Mass() < 0) fail(stage, "invalid common face area");
+            positive |= area.Mass() > 0;
+        }
+        return positive;
+    } catch (const Standard_Failure& error) {
+        fail(stage, std::string("OCCT exception: ") + error.what());
+    }
+}
 
 ReconstructionVerification verifyReconstruction(const SolidAssembly& source, const TopoDS_Shape& reconstructed) {
     try { return verify(sourceShape(source), copy({reconstructed, {}}, "verify-reconstructed")); }
