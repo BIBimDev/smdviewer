@@ -2,9 +2,12 @@
 
 Implementation baseline `7d24cd6fd9c1652bebf0ab59c4826c0f334056da` on
 `codex/geo-05-parametric-features`. The project owner authorized the D01–D12
-architecture and P01–P12 implementation on 2026-12-01. Primary Linux
-qualification is recorded below. Independent review, Windows x64/MSVC
-qualification and integration are pending.
+architecture and P01–P12 implementation on 2026-12-01. The independent
+supervisory source review accepted
+`781536017b61b04a8b3db1132135c3a31f44a3ff`, the head used for primary
+Linux verification and supplementary Windows qualification. AC-01 through
+AC-35 passed on their required platforms. Formal GEO-05 closure follows
+successful verification and integration of [PR #28](https://github.com/BIBimDev/smdviewer/pull/28).
 
 GEO-05 consumes GEO-03A's principal candidate `B` and GEO-03B's constituent
 collections `A[]` and `R[]`. The original SMD B-rep remains authoritative.
@@ -149,10 +152,13 @@ used without healing, snapping, rounding or sliver removal.
 
 ## Specimen qualification
 
-The 13 fixtures contain 40 reference constituents in total. The extra
+The 13 fixtures contain 40 reference constituents in total. The table records
+the outcomes reproduced in Linux and in the accepted GEO-05-WIN01 run. The extra
 unauthorized S6 invocation is a negative control on the same fixture. Rejected
 constituents are identified by source-local inventory bounds. CTest prints
-their corresponding current-input indices.
+their corresponding current-input indices. The table uses the current N1
+filename. The Windows run at the qualified head used its previous name for the
+same blob, as recorded in the [historical investigation](GEO-05-INVESTIGATION.md#additional-and-exploratory-specimens).
 
 | CTest suffix after `geo05-specimen-` | Specimen | A/R | Outcome |
 | --- | --- | --: | --- |
@@ -164,7 +170,7 @@ their corresponding current-input indices.
 | four-sides | `COL_4-SIDES_VARIABLECORBEL.smd` | 9/0 | Exact, including positive Y length about 480.000055 mm |
 | pocket-two-sides | `COL_SINGLEPOCKET_2-SIDES-VARIABLECORBEL.smd` | 2/1 | Exact |
 | s6-authorized | `COL_SINGLE-POCKET_DOUBLE-CORBEL.smd` | 2/1 | Two exact additions and one authorized conservative reduction |
-| pocket-head-cut | `COL_1-POCKET_1-SIDECUT-HEAD_2SIDES-VARIABLECORBEL.smd` | 2/2 | Unsupported negative-X inclined addition. Both reductions individually qualify. |
+| pocket-head-cut | `COL_1-POCKET_1-SIDECUT-HEAD_2-SIDES-VARIABLECORBEL.smd` | 2/2 | Unsupported negative-X inclined addition. Both reductions individually qualify. |
 | crane-corbels | `COL_SINGLESIDE-CUT-HEAD_2-SIDES-CRANECORBEL.smd` | 2/1 | Unsupported inclined additions on both X sides |
 | head-cut-variable | `COL_SINGLESIDE-CUT-HEAD_3-SIDES-VARIABLECORBEL.smd` | 3/1 | Unsupported inclined additions on both X sides |
 | stepped-head | `COL_STEPPED-HEAD_3-SIDES_DOUBLE-CORBEL.smd` | 6/1 | Missing authorization for the stepped reduction. HO02 established geometric envelope eligibility. |
@@ -248,7 +254,7 @@ npm run test:wasm-build
 
 ### Acceptance evidence
 
-| AC | Primary Linux result |
+| AC | Qualification result |
 | --- | --- |
 | 01 | Pass. Feature and element contract builds with the C++20 standard library. |
 | 02 | Pass. Existing GEO-04 interfaces and nine CTests retained. |
@@ -284,7 +290,7 @@ npm run test:wasm-build
 | 32 | Pass. Fresh parser-only and contract builds, without OCCT, JSON or Qt discovery. |
 | 33 | Pass. Fresh geometry-only and combined headless builds. |
 | 34 | Pass. Standalone parser WASM build, 105 ABI checks and both build guards. |
-| 35 | Linux pass. Supplementary Windows x64/MSVC with OCCT 8.0.1 exactly awaits independent review. |
+| 35 | Pass. Primary Linux and accepted supplementary Windows x64/MSVC qualification with OCCT 8.0.1 exactly at `781536017b61b04a8b3db1132135c3a31f44a3ff`. |
 
 ### GEO-05-R01 review verification
 
@@ -313,6 +319,60 @@ combined native CTests using the commands above. These corrections add no
 CTest registrations. All 24 tracked fixture SHA-256 hashes matched before
 and after verification.
 
+### GEO-05-WIN01 supplementary Windows qualification
+
+The project owner accepted GEO-05-WIN01 on 2026-12-02 at tested SHA
+`781536017b61b04a8b3db1132135c3a31f44a3ff`. The environment was
+Visual Studio 2022 Community 17.14.45, MSVC 19.44.35230.0 HostX64/x64,
+C++20 and OCCT 8.0.1 exactly. The Windows evidence directory is
+`C:\TEMP\smd-geo05-win01-20261202`.
+
+| Configuration | Passed |
+| --- | ---: |
+| Parser only | 2/2 |
+| Dependency-free parametric | 3/3 |
+| Geometry only | 21/21 |
+| Combined native | 50/50 |
+| Focused GEO-05 | 20/20 |
+
+The Windows replay reproduced all 13 outcomes in the specimen table. S6
+without authorization withheld the model and reported the tapered reduction.
+With authorization, both directed containment cuts were empty, establishing
+`R ⊆ Rh ⊆ B`. The original and envelope volumes were 51,300,000 mm³ and
+56,430,000 mm³. The intentional residual comprised the two verified
+2,565,000 mm³ wedges with 20 mm maximum inward offset per side, as detailed
+above. The R01 reversed-collection controls passed with current-input
+correspondence, and the above-tolerance near-contact controls rejected the
+attachments. All 24 tested fixture SHA-256 hashes matched before and after
+qualification.
+
+### GEO-05-INT01 integration
+
+The task-branch merge commit `5cde18a3f0a011819404a2abbc239a59903bc8a3`
+joins the qualified head `781536017b61b04a8b3db1132135c3a31f44a3ff` and
+`main` at `281ae099842ee0809d9dbfce3255591065585757`. The intervening
+`main` changes were the N1 rename, which retained blob
+`b48e779241f7dbc8561d8db6013604c0005c7899`, and the addition of
+`COL_CORNER-POCKET-HEAD-CUT_3-SIDES-VARIABLECORBEL.smd`. The new specimen
+is outside the qualification matrix. Eligibility is unassessed and no
+approximation authorization has been granted.
+
+The integrated Linux Release build with GCC 15.2.0 and OCCT 8.0.1 passed
+50/50 combined native CTests and 20/20 focused GEO-05 CTests. The verbose
+replay confirmed that `geo05-specimen-pocket-head-cut` consumed the renamed
+fixture and reproduced the R01 diagnostics. The rebuilt standalone probe
+completed six pipelines in `additional` mode with 24 exact constituents,
+five unsupported additions and one geometrically conservative-only reduction.
+N1 reproduced the recorded principal dimensions and placement, one exact
++Y addition, one unsupported inclined -X addition and two exact +X reductions.
+
+The tracked-tree comparison against the reviewed head found only the
+specimen-reference corrections, documentation and the two fixture changes
+from `main`. Production code, including the parser and WASM implementation,
+matched the reviewed head. All 20 SMD specimens, four parser golden JSON
+fixtures and the specimen nomenclature file matched the integrated `main`
+tree byte for byte.
+
 ### HO02 predecessor evidence
 
 The initial HO02 Linux configuration stopped because the installed JSON CMake
@@ -333,10 +393,8 @@ constituents from the accepted source-local pipeline. The adapter does not
 infer feature semantics or assign identities beyond the supplied input. OCCT
 rejects some analytically representable near-degenerate dimensions. Such
 failures remain kernel failures without fallback. Overlap reporting is
-pairwise and carries no engineering approval. Supplementary Windows x64/MSVC
-should repeat the native configurations, 20 focused cases and full combined
-suite with pinned OCCT 8.0.1. Manual or viewer qualification is outside this
-headless assignment.
+pairwise and carries no engineering approval. Manual or viewer qualification
+is outside this headless assignment.
 
 For an exact element, GEO-06 must independently establish `Sp ≡ S`. For an
 element with authorized conservative reductions, construct the independent
@@ -345,4 +403,5 @@ the exact reductions. Establish `Sp ≡ Sh` and `Sh ⊆ S`. Measure omitted
 concrete by differencing the union of idealized reductions and the union of
 original reductions. Overlapping envelopes can double-count omission if
 individual residual volumes are summed. Whole-element assembly and
-qualification belong to GEO-06.
+qualification belong to GEO-06, the next milestone, and require separate
+implementation authorization.

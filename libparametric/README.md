@@ -160,6 +160,9 @@ The principal requires the accepted GEO-03A pipeline. GEO-04 covers the six
 specimens in its accepted support record and has Linux and Windows x64/MSVC
 qualification. GEO-05 applies the same family to transverse feature
 constituents. Complete-element assembly, parameter persistence and type
-catalogues are separate work. Primary GEO-05 Linux verification and specimen
-outcomes are recorded below. Supplementary Windows review remains pending.
+catalogues are separate work. Independent supervisory source acceptance,
+primary Linux verification and supplementary Windows x64/MSVC qualification
+are recorded for the reviewed GEO-05 head. Formal closure follows successful
+verification and integration of PR #28. GEO-06 is the next milestone and
+requires separate implementation authorization.
 [GEO-04 accepted record](../docs/GEO-04.md) · [GEO-05 implementation and verification](../docs/GEO-05.md)

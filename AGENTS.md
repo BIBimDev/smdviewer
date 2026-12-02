@@ -76,7 +76,7 @@ Use the established `1e-7 mm` Boolean/classification tolerance and `1 mm³` abso
 
 See [GEO-EXPORT.md](docs/GEO-EXPORT.md) and [libgeometry/README.md](libgeometry/README.md) for the qualified specimens, API, build instructions and outstanding platform limitations. GEO-Export Windows/MSVC qualification remains outstanding at this baseline. Additional specimens in the repository are not automatically qualified.
 
-## 3. Accepted development roadmap — revised 20261201
+## 3. Accepted development roadmap — revised 20261202
 
 The next development objective is a reusable parametric engineering model, not another representation of final solid geometry.
 
@@ -85,12 +85,12 @@ Use consecutive short GEO milestone identifiers for the next geometric stages. G
 | Milestone | Objective | Status |
 | --- | --- | --- |
 | GEO-04 | Family.Type contract, column classification and rectangular principal body `B` | Accepted and closed after administrative integration |
-| GEO-05 | Individually qualified rectangular additions `A[]` and reductions `R[]`, including authorized conservative reduction envelopes | Implementation authorized. Independent review, supplementary Windows qualification and integration pending. |
-| GEO-06 | Complete parametric regeneration and geometric qualification against `S` | Planned |
+| GEO-05 | Individually qualified rectangular additions `A[]` and reductions `R[]`, including authorized conservative reduction envelopes | Independent source review and Linux and Windows qualification accepted for the reviewed head. Formal closure follows successful verification and integration of PR #28. |
+| GEO-06 | Complete parametric regeneration and geometric qualification against `S` | Next milestone. Separate implementation authorization required. |
 | GEO-IFC | Parametric IFC exchange | Planned, following parametric qualification |
 | REINF | Independent headless parametric reinforcement modules | Future |
 
-GEO-04 is accepted and closed; its detailed implementation and evidence are in [docs/GEO-04.md](docs/GEO-04.md). GEO-05 has separate implementation authorization and acceptance criteria. See [GEO-05.md](docs/GEO-05.md).
+The accepted GEO-04 implementation and evidence are in [docs/GEO-04.md](docs/GEO-04.md). The GEO-05 acceptance and integration record is in [docs/GEO-05.md](docs/GEO-05.md).
 
 ### GEO-04 — accepted architectural decisions (20261127)
 

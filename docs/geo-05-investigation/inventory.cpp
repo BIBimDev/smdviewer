@@ -627,7 +627,7 @@ constexpr Specimen originalSpecimens[] = {
 };
 
 constexpr Specimen additionalSpecimens[] = {
-    {"COL_1-POCKET_1-SIDECUT-HEAD_2SIDES-VARIABLECORBEL.smd", -1, -1},
+    {"COL_1-POCKET_1-SIDECUT-HEAD_2-SIDES-VARIABLECORBEL.smd", -1, -1},
     {"COL_4-SIDES_VARIABLECORBEL.smd", -1, -1},
     {"COL_SINGLEPOCKET_2-SIDES-VARIABLECORBEL.smd", -1, -1},
     {"COL_SINGLESIDE-CUT-HEAD_2-SIDES-CRANECORBEL.smd", -1, -1},

@@ -493,7 +493,7 @@ std::span<const PrismBoundsMm> unsupportedAdditionBounds(std::string_view filena
         {{-400, -300, 4085}, {-300, 300, 4685}},
         {{300, -300, 4085}, {400, 300, 4685}}
     };
-    if (filename == "COL_1-POCKET_1-SIDECUT-HEAD_2SIDES-VARIABLECORBEL.smd") return pocketHeadCut;
+    if (filename == "COL_1-POCKET_1-SIDECUT-HEAD_2-SIDES-VARIABLECORBEL.smd") return pocketHeadCut;
     if (filename == "COL_SINGLESIDE-CUT-HEAD_2-SIDES-CRANECORBEL.smd") return craneCorbels;
     if (filename == "COL_SINGLESIDE-CUT-HEAD_3-SIDES-VARIABLECORBEL.smd") return variableCorbels;
     if (filename == "COL_PLAIN_WIDE-HEAD.smd") return wideHead;
