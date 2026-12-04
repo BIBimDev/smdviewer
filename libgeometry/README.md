@@ -83,6 +83,16 @@ validated S/B/A/R bodies to one JSON/BREP file. The CLI runs with
 interchange schema, native API, CLI usage and verification evidence.
 [GEO-Export reference](../docs/GEO-EXPORT.md)
 
+## Solid material operations
+
+`smd_geometry/solid_comparison.hpp` exposes directed difference and common
+solid material. GEO-06 also uses single-tool cut and fuse operations over
+validated intermediate solid material. The operations support empty and
+multi-solid intermediates and apply the existing GEO-03B deep-copy,
+non-destructive Boolean and result validation policy. The complete-element
+adapter enforces final connectivity and constituent admissibility.
+[GEO-06 technical record](../docs/GEO-06.md)
+
 ## API, coordinates and correspondence
 
 ```cpp

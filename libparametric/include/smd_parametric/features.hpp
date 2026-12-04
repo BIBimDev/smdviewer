@@ -36,4 +36,9 @@ struct ParametricElement {
 // Invalid values throw std::runtime_error.
 void validate(const RectangularFeatureInstance&);
 double volumeMm3(const RectangularFeatureInstance&);
+
+// Analytical B + A - R volume, conditional on geometric admissibility.
+// Validates the geometry parameters and collection roles. Throws on invalid
+// parameters or a nonpositive/nonfinite complete-element volume.
+double volumeMm3(const ParametricElement&);
 } // namespace smd_parametric

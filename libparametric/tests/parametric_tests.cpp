@@ -120,6 +120,25 @@ void featureParameters() {
     rejectsFeature(invalid, "volume");
 }
 
+void elementVolume() {
+    using Fidelity = GeometricFidelity;
+    ParametricElement model{EngineeringClassification::Unclassified, {{20, 30}, 60, {10, 15, 0}}, {}, {}};
+    require(volumeMm3(model) == 36000, "featureless analytical volume");
+    model.additions.push_back({{6, 7}, 4, {10, -7, 15.5}, ExtrusionAxis::X, Fidelity::Exact});
+    model.reductions.push_back({{8, 5}, 6, {-4, -15, 42.5}, ExtrusionAxis::Y, Fidelity::ConservativeReduction});
+    require(volumeMm3(model) == 36000 + 168 - 240, "signed constituent volumes");
+
+    model.additions[0].fidelity = Fidelity::ConservativeReduction;
+    try {
+        (void)volumeMm3(model);
+    } catch (const std::runtime_error& error) {
+        require(std::string_view(error.what()).find("additions require exact fidelity") != std::string_view::npos,
+                "wrong collection-role diagnostic");
+        return;
+    }
+    throw std::runtime_error("accepted a conservative addition");
+}
+
 void filenames() {
     using enum EngineeringClassification;
     for (const auto filename : {"COL_PLAIN.smd", "ST_PLAIN.smd", "col_plain.smd",
@@ -145,6 +164,8 @@ int main() {
         std::cout << "PASS invalid parameters, overflow, underflow and collapsed extents\n";
         featureParameters();
         std::cout << "PASS transverse feature contract and invalid axes, fidelity and quantities\n";
+        elementVolume();
+        std::cout << "PASS dependency-free complete-element volume and collection roles\n";
         filenames();
         std::cout << "PASS ASCII filename classification and malformed basename rejection\n";
         return 0;

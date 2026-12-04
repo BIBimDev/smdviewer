@@ -363,8 +363,10 @@ ReductionResidual describeResidual(const geom::SolidResidual& solid, const Prism
     return result;
 }
 
-void qualifyAnalyzed(AnalyzedFeature& analysis, const Principal& principal, const TopoDS_Solid& original,
-                     const RectangularFeatureInstance& proposed, const TopoDS_Solid& regenerated) {
+detail::ConservativeGeometry qualifyAnalyzed(AnalyzedFeature& analysis, const Principal& principal,
+                                             const TopoDS_Solid& original,
+                                             const RectangularFeatureInstance& proposed,
+                                             const TopoDS_Solid& regenerated) {
     const auto placed = validatePlacement(proposed, principal.parameters);
     if (proposed.axis != analysis.parameters.axis || proposed.fidelity != analysis.parameters.fidelity) {
         fail(Failure::NoncanonicalMetadata, "axis or fidelity differs from canonical reference evidence");
@@ -385,7 +387,7 @@ void qualifyAnalyzed(AnalyzedFeature& analysis, const Principal& principal, cons
     const auto targetVolume = conservative ? validateGeneratedSolid(envelope) : analysis.originalVolume;
     checkFeatureMeasurement(proposed, placed, target, targetVolume);
     if (conservative) {
-        const auto residual = geom::directedSolidDifference(envelope, original);
+        auto residual = geom::directedSolidDifference(envelope, original);
         const auto residualVolume = totalVolume(residual);
         if (residual.empty() || std::abs((targetVolume - analysis.originalVolume) - residualVolume) > volumeTolerance) {
             fail(Failure::FailedEquivalence, "intentional envelope residual fails volume accounting");
@@ -393,7 +395,9 @@ void qualifyAnalyzed(AnalyzedFeature& analysis, const Principal& principal, cons
         ConservativeReductionReport report{analysis.originalVolume, targetVolume, residualVolume, {}};
         for (const auto& solid : residual) report.residuals.push_back(describeResidual(solid, analysis.bounds, proposed.axis));
         analysis.report.conservative = std::move(report);
+        return {std::move(envelope), std::move(residual)};
     }
+    return {};
 }
 
 std::optional<FeatureDiagnostic> validateAuthorization(const FeatureInputs& inputs, std::vector<bool>& authorized) {
@@ -424,7 +428,7 @@ struct QualifiedFeature {
 
 auto boundsKey(const QualifiedFeature& feature) {
     const auto& [lo, hi] = feature.report.principalRelativeBounds;
-    return std::array{lo.zMm, lo.yMm, lo.xMm, hi.zMm, hi.yMm, hi.xMm};
+    return detail::boundsOrder(lo, hi);
 }
 
 std::vector<QualifiedFeature> translateFeatures(const Principal& principal, Role role,
@@ -492,10 +496,20 @@ TopoDS_Solid regenerateRectangularFeature(const RectangularFeatureInstance& feat
     return featureOperation([&] { return buildFeature(feature, principal); });
 }
 
-FeatureQualification qualifyRectangularFeature(const geom::PrincipalPrismCandidate& candidate,
-                                               const FeatureInputs& inputs, FeatureReference reference,
-                                               const RectangularFeatureInstance& parameters,
-                                               const TopoDS_Solid& regenerated) {
+PrismBoundsMm detail::measureFeatureBounds(const TopoDS_Shape& shape) {
+    return featureOperation([&] { return measureBounds(shape); });
+}
+
+void detail::validateFeatureAuthorizations(const FeatureInputs& inputs) {
+    std::vector<bool> authorized;
+    if (const auto error = validateAuthorization(inputs, authorized)) {
+        throw FeatureError(error->failure, error->message, error->reference);
+    }
+}
+
+detail::QualifiedFeatureGeometry detail::qualifyFeatureGeometry(
+    const geom::PrincipalPrismCandidate& candidate, const FeatureInputs& inputs, FeatureReference reference,
+    const RectangularFeatureInstance& parameters, const TopoDS_Solid& regenerated) {
     try {
         return featureOperation([&] {
             std::vector<bool> authorized;
@@ -516,13 +530,20 @@ FeatureQualification qualifyRectangularFeature(const geom::PrincipalPrismCandida
             }();
             const auto& solid = parts[reference.index].solid;
             auto analysis = analyze(principal, solid, reference, reference.role == Role::Reduction && authorized[reference.index]);
-            qualifyAnalyzed(analysis, principal, solid, parameters, regenerated);
-            return std::move(analysis.report);
+            auto conservative = qualifyAnalyzed(analysis, principal, solid, parameters, regenerated);
+            return QualifiedFeatureGeometry{std::move(analysis.report), std::move(conservative)};
         });
     } catch (const FeatureError& error) {
         if (error.reference()) throw;
         throw FeatureError(error.failure(), error.what(), reference);
     }
+}
+
+FeatureQualification qualifyRectangularFeature(const geom::PrincipalPrismCandidate& candidate,
+                                               const FeatureInputs& inputs, FeatureReference reference,
+                                               const RectangularFeatureInstance& parameters,
+                                               const TopoDS_Solid& regenerated) {
+    return detail::qualifyFeatureGeometry(candidate, inputs, reference, parameters, regenerated).report;
 }
 
 ElementTranslation translateParametricElement(std::string_view basename, const geom::PrincipalPrismCandidate& candidate,
