@@ -119,6 +119,11 @@ residuals. The net `R100` rename from
 `COL_3-SIDES_DOUBLE-CORBEL_STEPPED-HEAD.smd` to E1 used the same blob
 `bccd01c441c53f188bb2178bbdd0d6db1eea8195`.
 
+GEO-05-INT01 filename note. N1 is now
+`COL_1-POCKET_1-SIDECUT-HEAD_2-SIDES-VARIABLECORBEL.smd`.
+Both names identify Git blob `b48e779241f7dbc8561d8db6013604c0005c7899`.
+The table retains the filename used in the original investigation.
+
 | ID | Specimen | Source-local min → max of `B` | Principal origin | `bx, by, L` | A / R |
 | --- | --- | --- | --- | --- | --- |
 | N1 | `COL_1-POCKET_1-SIDECUT-HEAD_2SIDES-VARIABLECORBEL.smd` | `(-350,-350,-1600)` → `(350,350,14115)` | `(0,0,-1600)` | `(700,700,15715)` | 2 / 2 |

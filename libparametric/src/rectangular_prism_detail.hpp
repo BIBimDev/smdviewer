@@ -1,6 +1,6 @@
 #pragma once
 
-#include "smd_parametric/rectangular_prism.hpp"
+#include "smd_parametric/features.hpp"
 
 namespace smd_parametric::detail {
 struct PrismBounds {
@@ -9,4 +9,11 @@ struct PrismBounds {
 
 // Given finite parameters, computes the bounds for validation and placement.
 PrismBounds placedBounds(const RectangularPrismInstance&);
+struct PlacedFeature {
+    struct Placement { SourceLocalTranslation start, minimum, maximum; } placement;
+    SourceLocalTranslation dimensions;
+};
+
+PlacedFeature placeFeature(const RectangularFeatureInstance&, const SourceLocalTranslation& origin);
+void validateFeaturePlacement(const PlacedFeature&);
 } // namespace smd_parametric::detail

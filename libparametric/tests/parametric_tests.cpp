@@ -1,4 +1,5 @@
 #include "smd_parametric/classification.hpp"
+#include "smd_parametric/features.hpp"
 #include "smd_parametric/rectangular_prism.hpp"
 
 #include <cmath>
@@ -72,6 +73,53 @@ void invalidParameters() {
     rejects(RectangularPrismInstance{{1, 1}, 1, {0, 0, 1e20}}, "extents");
 }
 
+void featureParameters() {
+    using Axis = ExtrusionAxis;
+    using Fidelity = GeometricFidelity;
+    const RectangularFeatureInstance x{{3.125, 4.25}, 8, {-15, 12, 103.125}, Axis::X, Fidelity::Exact};
+    auto y = x;
+    y.axis = Axis::Y;
+    y.fidelity = Fidelity::ConservativeReduction;
+    validate(x);
+    validate(y);
+    require(volumeMm3(x) == 106.25 && volumeMm3(y) == 106.25, "transverse analytical volumes");
+    const auto rejectsFeature = [](const RectangularFeatureInstance& invalid, std::string_view reason) {
+        try {
+            validate(invalid);
+        } catch (const std::runtime_error& error) {
+            require(std::string_view(error.what()).find(reason) != reason.npos, error.what());
+            return;
+        }
+        throw std::runtime_error("expected rejected feature parameters");
+    };
+    auto invalid = x;
+    invalid.axis = Axis::Z;
+    rejectsFeature(invalid, "axis");
+    invalid.axis = static_cast<Axis>(999);
+    rejectsFeature(invalid, "axis");
+    invalid = x;
+    invalid.fidelity = static_cast<Fidelity>(999);
+    rejectsFeature(invalid, "fidelity");
+    invalid = x;
+    invalid.start.yMm = std::numeric_limits<double>::quiet_NaN();
+    rejectsFeature(invalid, "start");
+    invalid = x;
+    invalid.start.xMm = 1e30;
+    rejectsFeature(invalid, "extents");
+    invalid = y;
+    invalid.start.zMm = 1e30;
+    rejectsFeature(invalid, "extents");
+    invalid = y;
+    invalid.lengthMm = -1;
+    rejectsFeature(invalid, "length");
+    invalid = y;
+    invalid.type.bxMm = std::numeric_limits<double>::max();
+    rejectsFeature(invalid, "area");
+    invalid = x;
+    invalid.lengthMm = std::numeric_limits<double>::max();
+    rejectsFeature(invalid, "volume");
+}
+
 void filenames() {
     using enum EngineeringClassification;
     for (const auto filename : {"COL_PLAIN.smd", "ST_PLAIN.smd", "col_plain.smd",
@@ -95,6 +143,8 @@ int main() {
         std::cout << "PASS analytical quantities, validation and value semantics\n";
         invalidParameters();
         std::cout << "PASS invalid parameters, overflow, underflow and collapsed extents\n";
+        featureParameters();
+        std::cout << "PASS transverse feature contract and invalid axes, fidelity and quantities\n";
         filenames();
         std::cout << "PASS ASCII filename classification and malformed basename rejection\n";
         return 0;

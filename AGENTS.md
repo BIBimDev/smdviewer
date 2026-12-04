@@ -76,7 +76,7 @@ Use the established `1e-7 mm` Boolean/classification tolerance and `1 mm³` abso
 
 See [GEO-EXPORT.md](docs/GEO-EXPORT.md) and [libgeometry/README.md](libgeometry/README.md) for the qualified specimens, API, build instructions and outstanding platform limitations. GEO-Export Windows/MSVC qualification remains outstanding at this baseline. Additional specimens in the repository are not automatically qualified.
 
-## 3. Accepted development roadmap — revised 20261127
+## 3. Accepted development roadmap — revised 20261202
 
 The next development objective is a reusable parametric engineering model, not another representation of final solid geometry.
 
@@ -85,12 +85,12 @@ Use consecutive short GEO milestone identifiers for the next geometric stages. G
 | Milestone | Objective | Status |
 | --- | --- | --- |
 | GEO-04 | Family.Type contract, column classification and rectangular principal body `B` | Accepted and closed after administrative integration |
-| GEO-05 | Parametric interpretation of additions `A[]` and reductions `R[]`; investigate haunched corbels and tapered pockets | Next; detailed requirements and architecture require separate agreement |
-| GEO-06 | Complete parametric regeneration and geometric qualification against `S` | Planned |
+| GEO-05 | Individually qualified rectangular additions `A[]` and reductions `R[]`, including authorized conservative reduction envelopes | Independent source review and Linux and Windows qualification accepted for the reviewed head. Formal closure follows successful verification and integration of PR #28. |
+| GEO-06 | Complete parametric regeneration and geometric qualification against `S` | Next milestone. Separate implementation authorization required. |
 | GEO-IFC | Parametric IFC exchange | Planned, following parametric qualification |
 | REINF | Independent headless parametric reinforcement modules | Future |
 
-GEO-04 is accepted and closed; its detailed implementation and evidence are in [docs/GEO-04.md](docs/GEO-04.md). The roadmap does not authorize GEO-05 implementation or settle its detailed APIs, algorithms, dependencies or acceptance criteria.
+The accepted GEO-04 implementation and evidence are in [docs/GEO-04.md](docs/GEO-04.md). The GEO-05 acceptance and integration record is in [docs/GEO-05.md](docs/GEO-05.md).
 
 ### GEO-04 — accepted architectural decisions (20261127)
 
@@ -113,14 +113,14 @@ For `RectangularPrism`, the canonical domain in millimetres is `-bx/2 <= x <= bx
 
 Store type parameters by value initially. No central family/type catalogue, deduplication, persistence scheme or Revit integration is required or authorized in GEO-04. A future, separate import-mapping module shall assign the appropriate internal Family.Type from the existing Revit family; its mapping rules, interface and technology remain deferred.
 
-GEO-04 qualification targets reference `B`, not complete solid `S`. Let `Bp` be the supplied regenerated body and `Bt` a freshly constructed body from parameters alone. Successful qualification establishes both `B ≡ Bp` and `Bp ≡ Bt`; mutual B/Bp equivalence alone does not prove compliance with the parameter-defined family (R01). Preserve the established `1e-7 mm` linear/Boolean tolerance, `1 mm³` absolute volume comparison, empty directed solid residuals, complete bidirectional bounded-face coverage and input preservation. The volume tolerance is not a residual-discard threshold: every detected positive-volume residual fails. See [docs/GEO-04.md](docs/GEO-04.md) for the accepted API, diagnostics, tests and limitations. No GEO-05 implementation is authorized by these GEO-04 decisions.
+GEO-04 qualification targets reference `B`, not complete solid `S`. Let `Bp` be the supplied regenerated body and `Bt` a freshly constructed body from parameters alone. Successful qualification establishes both `B ≡ Bp` and `Bp ≡ Bt`; mutual B/Bp equivalence alone does not prove compliance with the parameter-defined family (R01). Preserve the established `1e-7 mm` linear/Boolean tolerance, `1 mm³` absolute volume comparison, empty directed solid residuals, complete bidirectional bounded-face coverage and input preservation. The volume tolerance is not a residual-discard threshold: every detected positive-volume residual fails. See [docs/GEO-04.md](docs/GEO-04.md) for the accepted API, diagnostics, tests and limitations.
 
-### GEO-05 and GEO-06 — subsequent parametric processing
+### GEO-05 and GEO-06 — parametric feature processing
 
-- Extend the internal model to individually identifiable additive and subtractive features, with explicit feature-local placements relative to the principal body. Reuse geometric families rather than duplicating construction algorithms by role. Investigate haunched corbels (*Schmiege*) and tapered reductions when supported by geometric evidence; do not presume a unique engineering interpretation or subdivide a feature merely for geometric convenience.
-- Establish supported family parameterizations for `A[]` and `R[]` and qualify each regenerated constituent against its corresponding reference body. Explicitly reject unsupported or ambiguous parameterizations; do not substitute B-rep geometry for missing parameters.
-- GEO-06 assembles the complete parametric element and independently verifies its reconstructed solid against `S`, retaining the established numerical qualification policy. Keep the internal model reusable by IFC and reinforcement without either becoming a dependency of parametric processing.
-- Detailed family definitions, feature recognition, orientation handling, identities, complete-element interfaces and acceptance criteria require separate agreement in the corresponding milestone.
+- GEO-05 D01–D12 and P01–P12 define the accepted architecture for translating the actual GEO-03 constituents into one collection-level parameter model. Features use X or Y extrusion in the canonical axes of B. The adapter retains role and input-collection correspondence, and each exact constituent independently qualifies against its reference.
+- Additions require exact rectangular geometry and one bounded longitudinal sweep-side attachment. Nonrectangular reductions require explicit caller authorization against the individual current reference. Establish `R ⊆ Rh ⊆ B`, quantify `Rh ∖ R` and preserve `R`. A failure on any constituent withholds the complete model.
+- GEO-06 assembles the complete parametric element and independently verifies it against S for exact elements, or against a separately derived idealized reference Sh for elements with authorized conservative reductions. Qualify `Sh ⊆ S` and measure omission from the unions of the reductions.
+- Keep the model independent of IFC and reinforcement. The GEO-05 implementation and verification record is [GEO-05.md](docs/GEO-05.md). Whole-element assembly and its acceptance criteria require separate GEO-06 agreement.
 
 ### GEO-IFC — external parametric BIM exchange
 
