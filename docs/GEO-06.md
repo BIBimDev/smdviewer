@@ -11,9 +11,8 @@ so development used a clean independent checkout. [Integration baseline](https:/
 
 The owner accepted D01–D15 on 2026-12-05. The independently reviewed
 implementation and supplementary Windows qualification are accepted.
-GEO-06-INT01 prepares the integration candidate. Formal closure follows
-independent review of that candidate and successful, separately authorized
-integration.
+GEO-06-INT01 prepared the integration candidate. GEO-06 is accepted and
+closed following integration through [PR #29](https://github.com/BIBimDev/smdviewer/pull/29).
 
 ## Accepted architecture
 
@@ -342,8 +341,8 @@ review and Windows qualification are separate from these results.
 The project owner accepted the GEO-06-R01 independent supervisory source
 review and GEO-06-WIN01 supplementary qualification for
 `1f98aded416e04c8343734f41905d73c18de3f2a`, tree
-`63253c1c0ce7010ea962b58f3296ee01aeaceefa`. Independent supervisory
-review of the GEO-06-INT01 candidate is a subsequent step.
+`63253c1c0ce7010ea962b58f3296ee01aeaceefa`. At that stage, independent
+supervisory review of the GEO-06-INT01 candidate was still pending.
 [Reviewed implementation](https://github.com/BIBimDev/smdviewer/commit/1f98aded416e04c8343734f41905d73c18de3f2a)
 
 GEO-06-WIN01 was executed on 2026-12-05 on Windows 11 Pro x64 with Visual
@@ -491,11 +490,14 @@ specimens and geometry families require separate qualification. Viewer and
 export qualification remain separate, including outstanding GEO-Export
 Windows/MSVC qualification. [GEO-Export limitations](GEO-EXPORT.md#10-known-limitations)
 
-GEO-05 is accepted and closed at the INT01 starting baseline. GEO-06 is
-technically accepted. Formal closure requires independent review of the
-exact integration candidate, separate merge authorization against the
-unchanged baseline, successful normal merge-commit integration and
-verification of local `main`, `origin/main` and GitHub `main` at the
-resulting SHA. GEO-IFC is the planned successor stream and requires its own
-architectural discussion and implementation authorization. REINF remains
-an independent downstream stream.
+GEO-05 was accepted and closed at the GEO-06-INT01 starting baseline. GEO-06
+is accepted and closed. PR #29 integrated the candidate at merge commit
+`469931fe8afe34e50e53a73c0654093cab6b66d3`, tree
+`04f62d32e487b3c8220c816e54903e4877325dc5`. GEO-VIS-PARAM-INT01 verified
+this merge identity and the matching local and live `main` baseline.
+[PR #29](https://github.com/BIBimDev/smdviewer/pull/29)
+
+[GEO-VIS-PARAM](GEO-VIS-PARAM.md) consumes the accepted GEO-06 contract for
+native inspection. The [development roadmap](smdviewer-Development-Roadmap-20261205.md)
+places GEO-07 and GEO-08 next after GEO-VIS-PARAM closure, defers GEO-IFC
+and retains REINF as an independent downstream stream.

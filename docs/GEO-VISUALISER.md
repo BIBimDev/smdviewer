@@ -11,7 +11,7 @@ Build with `SMD_BUILD_GEOMETRY=ON`, `SMD_BUILD_PARAMETRIC=ON` and
 `SMD_BUILD_GEO_VISUALISER=ON` to enable the Engineering Parameters dock,
 parametric display layers and **Parametrise on Load**. Use the existing
 geometry-only options for original inspection. [GEO-VIS-PARAM operator
-workflow and Linux qualification](GEO-VIS-PARAM.md)
+workflow, qualification and integration status](GEO-VIS-PARAM.md)
 
 ## Scope and baseline
 

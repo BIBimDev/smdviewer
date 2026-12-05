@@ -4,10 +4,11 @@ GEO-VIS-PARAM extends the native GEO-Visualiser with read-only inspection of
 the qualified GEO-04/05/06 model. The starting commit was
 `469931fe8afe34e50e53a73c0654093cab6b66d3`, tree
 `04f62d32e487b3c8220c816e54903e4877325dc5`. Both the local commit and live
-GitHub `main` were checked. This record is for implementation and primary
-Linux qualification on `codex/geo-vis-param`. Independent review, manual
-operator acceptance, supplementary Windows qualification and integration
-are subsequent gates. [GEO-06 engineering contract](GEO-06.md)
+GitHub `main` were checked. This record covers implementation, qualification
+and administrative consolidation on `codex/geo-vis-param`. The project
+owner accepted D01–D17, R01 and the documented Linux AC-49 limitation.
+Formal closure remains subject to [the integration gate](#formal-integration-gate).
+[GEO-06 engineering contract](GEO-06.md)
 
 ## Accepted decisions
 
@@ -344,11 +345,13 @@ authorized S6 on this host.
 
 ## Acceptance matrix
 
-The automated results support primary Linux handover with the recorded
-predecessor limitations. Independent source review, manual operator
-acceptance and supplementary Windows qualification remain outstanding.
-The initial colours, transparency, arrowhead sizing and control placement
-are open to operator feedback.
+This matrix records the primary Linux implementation handover and its
+predecessor limitations. At that handover, independent source review,
+manual operator acceptance and supplementary Windows qualification were
+still pending. Initial colours, transparency, arrowhead sizing and
+control placement were open to operator feedback. The
+[consolidated acceptance record](#independent-review-and-accepted-qualification)
+records the subsequent disposition.
 
 | AC | Result and evidence |
 | --- | --- |
@@ -467,8 +470,9 @@ passed in both visualiser builds.
 | `R02-04-authorized-conservative.png` | Regenerated solid with actual conservative qualification and omission display. |
 
 Launch the R02 build using the xcb command above with the R02 output path.
-The original AC-49 predecessor desktop limitations remain open. R02
-does not establish operator acceptance or supplementary Windows qualification.
+The original AC-49 predecessor desktop limitations remained open after
+the R02 implementation replay. Subsequent acceptance and Windows evidence
+are recorded below.
 
 | R02 AC | Evidence |
 | --- | --- |
@@ -487,3 +491,91 @@ does not establish operator acceptance or supplementary Windows qualification.
 | 13 | Pass. Mixed missing/fatal and overlapping synthetic collections withhold requests and keep diagnostics. |
 | 14 | Pass. Geometry snapshots, original export bytes and engineering library identity preserved. |
 | 15 | Pass. Applicable automated suites and real R02 rendering passed. AC-49 predecessor desktop limitations are recorded above. |
+
+## Independent review and accepted qualification
+
+| Qualified implementation | Identity |
+| --- | --- |
+| Branch | `codex/geo-vis-param` |
+| Commit | `0bcd299ea8ab1df34ad11e94fbaa6e9668afcb28` |
+| Tree | `92925b67fb8a340d82bea901d695dcd57db01edb` |
+
+- **R01 supervisory source review.** The independent source review was
+  completed and accepted by the project owner. D01–D17 are accepted.
+  [Qualified implementation](https://github.com/BIBimDev/smdviewer/commit/0bcd299ea8ab1df34ad11e94fbaa6e9668afcb28)
+- **Primary Linux implementation and operator acceptance.** Both are
+  complete. The implementation and R02 records above preserve the automated
+  and actual desktop evidence. Operator acceptance is recorded separately
+  from those automated runs.
+- **Linux AC-49.** The project owner explicitly accepted the documented
+  PARTIAL result for closure. The scale-bar projection, camera retreat and
+  viewport framing, drawable exposure and file-dialog assertions remain
+  as recorded in [Primary Linux results](#primary-linux-results). The
+  predecessor failures were reproduced on the unchanged GEO-06 baseline.
+  The acceptance applies to this milestone and carries no general waiver
+  for future visualiser regressions.
+- **Supplementary Windows technical qualification.** The submitted
+  Windows x64/MSVC report for the qualified implementation records
+  25/25 acceptance criteria, 247/247 CTests and a pass in actual desktop
+  OpenGL over RDP. Physical-console testing and separate Windows operator
+  acceptance remain unestablished. INT01 carries forward the submitted
+  Windows results through verified non-documentation tree identity.
+
+## INT01 integration qualification
+
+The 2026-12-05 replay used the clean development worktree at the qualified
+implementation. Local and live refs matched the expected GEO-06 integration
+baseline and GEO-VIS-PARAM implementation before work began. The development
+branch was two commits ahead and zero behind. [GEO-06 integration PR](https://github.com/BIBimDev/smdviewer/pull/29)
+
+The replay used Kubuntu x86-64 on Ubuntu 26.04.1, kernel 7.0.0-44-generic,
+GCC 15.2.0 in C++20 mode, CMake/CTest 4.2.3, Ninja 1.13.2, Python 3.14.4,
+OCCT 8.0.1 exactly (shared Release), Qt 6.10.2 and nlohmann/json 3.11.3.
+It used the Release configure, build and CTest commands in
+[Build and operational commands](#build-and-operational-commands), with
+fresh directories for each configuration. The source was
+`build/geo-vis-param-src` and the output was
+`build/geo-vis-param-int01.Y8V6RX` under the primary checkout.
+
+| Release configuration | INT01 CTests |
+| --- | ---: |
+| A · Parser only | 2/2 |
+| B · Dependency-free parametric | 3/3 |
+| C · Headless geometry | 21/21 |
+| D · Complete headless parametric | 96/96 |
+| E · Geometry-only visualiser | 24/24 |
+| F · Parametric visualiser | 101/101 |
+| **Total** | **247/247** |
+
+The F suite includes `inspector-parametric-adapter` and
+`inspector-parametric-lifecycle`. A–D CMake caches and dynamic linkage
+confirmed headless isolation from Qt, OpenGL, X11 and OCCT visualization.
+A and B also showed no OCCT or nlohmann/json dependency. All four native
+negative configure controls rejected with the expected diagnostics.
+
+The parametric desktop runner and the existing E and F `--export`
+runners passed on the active xcb/XWayland display with direct NVIDIA
+OpenGL 4.6 (RTX 3080 Ti, driver 580.196.07). The parametric runner
+saved framebuffer and window captures. The established predecessor
+Camera/Render, Display and Open paths behind AC-49 were outside this
+targeted replay. Their earlier evidence and PARTIAL disposition remain
+recorded in [Primary Linux results](#primary-linux-results).
+
+Only documentation differs from the qualified implementation. All
+non-documentation paths, including native sources, CMake files, tests,
+specimens, browser production and standalone WASM files, retain their
+qualified bytes and Git modes. The standalone WASM build, 105 ABI checks
+and two Vite build guards remain prior evidence carried forward by
+identity. INT01 replayed the native matrix and targeted Linux desktop
+suites. The submitted Windows results remain separate qualification
+evidence.
+
+## Formal integration gate
+
+Closure requires independent supervisory review of the exact INT01
+candidate, explicit project-owner merge authorization, successful
+integration and verification of the synchronized `main` refs. The owner
+acceptance of Linux AC-49 as PARTIAL remains part of the closure record.
+GEO-07 and GEO-08 require separate architecture and implementation
+assignments. [Development roadmap](smdviewer-Development-Roadmap-20261205.md),
+[GEO-07/08 engineering scope](GEO-07-08-Engineering-Scope-20261205.md)
