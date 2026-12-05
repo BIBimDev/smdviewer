@@ -31,7 +31,7 @@ endforeach()
 find_package(nlohmann_json 3.11 CONFIG REQUIRED)
 
 add_library(smd-geometry STATIC src/faces.cpp src/shell.cpp src/solid.cpp src/principal_prism.cpp
-    src/boolean_decomposition.cpp src/export.cpp)
+    src/boolean_decomposition.cpp src/rectangular_subdivision.cpp src/export.cpp)
 target_include_directories(smd-geometry PUBLIC include)
 target_include_directories(smd-geometry SYSTEM PUBLIC "${OpenCASCADE_INCLUDE_DIR}")
 target_link_libraries(smd-geometry PUBLIC smd TKBO TKPrim TKTopAlgo TKBRep TKMath TKernel)
@@ -51,6 +51,15 @@ set_target_properties(smd-geo-export PROPERTIES CXX_EXTENSIONS OFF)
 if(BUILD_TESTING)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
     set(smd_geo_export_cli_test "${CMAKE_CURRENT_SOURCE_DIR}/tests/export_cli.py")
+
+    add_executable(smd-rectangular-subdivision-tests tests/rectangular_subdivision_tests.cpp)
+    target_link_libraries(smd-rectangular-subdivision-tests PRIVATE smd-geometry)
+    set_target_properties(smd-rectangular-subdivision-tests PROPERTIES CXX_EXTENSIONS OFF)
+    foreach(case A B C D E F G H I J K L M N O P Q R)
+        add_test(NAME geo07a-${case} COMMAND smd-rectangular-subdivision-tests ${case})
+    endforeach()
+    add_test(NAME geo07a-stepped-head COMMAND smd-rectangular-subdivision-tests specimen
+        "${PROJECT_SOURCE_DIR}/public/samples/Columns/COL_STEPPED-HEAD_3-SIDES_DOUBLE-CORBEL.smd")
 
     add_executable(smd-export-tests tests/export_tests.cpp)
     target_link_libraries(smd-export-tests PRIVATE smd-geometry nlohmann_json::nlohmann_json)

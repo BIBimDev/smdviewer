@@ -25,6 +25,12 @@ if(BUILD_TESTING)
     add_test(NAME parametric-contract COMMAND smd-parametric-tests)
 
     if(SMD_BUILD_GEOMETRY)
+        add_executable(smd-geo07a-compatibility-tests tests/geo07a_compatibility_tests.cpp)
+        target_link_libraries(smd-geo07a-compatibility-tests PRIVATE smd-parametric-occt)
+        smd_parametric_compile_policy(smd-geo07a-compatibility-tests)
+        add_test(NAME geo07a-parametric-compatibility COMMAND smd-geo07a-compatibility-tests
+            "${PROJECT_SOURCE_DIR}/public/samples/Columns/COL_STEPPED-HEAD_3-SIDES_DOUBLE-CORBEL.smd")
+
         add_executable(smd-parametric-geometry-tests tests/parametric_geometry_tests.cpp)
         target_link_libraries(smd-parametric-geometry-tests PRIVATE smd-parametric-occt)
         smd_parametric_compile_policy(smd-parametric-geometry-tests)
