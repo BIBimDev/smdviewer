@@ -13,6 +13,9 @@ namespace {
 Quantity_Color& color(Appearance& a,int i) { return i==0?a.palette.b:i==1?a.palette.a:a.palette.r; }
 const char* names[]={"B","A","R"};
 constexpr auto group="appearance/v1";
+#ifdef SMD_INSPECTOR_PARAMETRIC
+constexpr auto automaticKey="parametric/v1/parametriseOnLoad";
+#endif
 std::array<double,3> linear(const Quantity_Color& c) { return {c.Red(),c.Green(),c.Blue()}; }
 int srgb(double c) { return std::clamp(int(std::lround(255*Quantity_Color::Convert_LinearRGB_To_sRGB(c))),0,255); }
 }
@@ -49,6 +52,9 @@ bool saveAppearance(QSettings& settings,const Appearance& appearance) {
     settings.endGroup();settings.sync();
     return settings.status()==QSettings::NoError;
 }
+#ifdef SMD_INSPECTOR_PARAMETRIC
+bool parametriseOnLoad(QSettings& settings) { return settings.value(automaticKey,false).toBool(); }
+#endif
 AppearanceDialog::AppearanceDialog(const Appearance& initial,QSettings& settings,
     std::function<void(const Appearance&)> apply,QWidget* parent)
     : QDialog(parent),original_(initial),preview_(initial),settings_(settings),apply_(std::move(apply)) {
@@ -89,13 +95,27 @@ AppearanceDialog::AppearanceDialog(const Appearance& initial,QSettings& settings
     connect(showContext_,&QCheckBox::toggled,this,[this](bool show) {
         preview_.showContext=show;apply_(preview_);
     });
+#ifdef SMD_INSPECTOR_PARAMETRIC
+    parametriseOnLoad_=new QCheckBox("Parametrise on Load");
+    parametriseOnLoad_->setObjectName("parametriseOnLoad");
+    parametriseOnLoad_->setChecked(parametriseOnLoad(settings_));
+    parametriseOnLoad_->setToolTip("Apply GEO-06 on the next successful load. Conservative reductions still require individual approval.");
+    layout->addWidget(parametriseOnLoad_);
+#endif
     auto* note=new QLabel("Changes preview in the current view. OK saves these preferences locally.");
     note->setWordWrap(true);layout->addWidget(note);
     auto* buttons=new QDialogButtonBox(QDialogButtonBox::Ok|QDialogButtonBox::Cancel);
     buttons->setObjectName("appearanceButtons");
     auto* defaults=buttons->addButton("Default values",QDialogButtonBox::ResetRole);
     defaults->setObjectName("defaultValues");
-    connect(defaults,&QPushButton::clicked,this,[this] { preview_=Appearance{};refresh();apply_(preview_); });
+    connect(defaults,&QPushButton::clicked,this,[this] {
+        preview_=Appearance{};
+#ifdef SMD_INSPECTOR_PARAMETRIC
+        parametriseOnLoad_->setChecked(false);
+#endif
+        refresh();
+        apply_(preview_);
+    });
     connect(buttons,&QDialogButtonBox::accepted,this,&AppearanceDialog::accept);
     connect(buttons,&QDialogButtonBox::rejected,this,&AppearanceDialog::reject);
     layout->addWidget(buttons);refresh();
@@ -117,8 +137,16 @@ void AppearanceDialog::refresh() {
     showContext_->setChecked(preview_.showContext);
 }
 void AppearanceDialog::accept() {
+#ifdef SMD_INSPECTOR_PARAMETRIC
+    const auto previous=settings_.value(automaticKey);
+    settings_.setValue(automaticKey,parametriseOnLoad_->isChecked());
+#endif
     if(!saveAppearance(settings_,preview_)) {
-        QMessageBox::warning(this,"Settings","Could not save local appearance preferences.");return;
+#ifdef SMD_INSPECTOR_PARAMETRIC
+        if(previous.isValid()) settings_.setValue(automaticKey,previous);
+        else settings_.remove(automaticKey);
+#endif
+        QMessageBox::warning(this,"Settings","Could not save local preferences.");return;
     }
     QDialog::accept();
 }

@@ -7,6 +7,12 @@ Current camera controls and Kubuntu handoff: [GEO-VIS-CAMERA-01](GEO-VIS-CAMERA-
 Current file-open/reset behaviour and Kubuntu handoff: [GEO-VIS-OPEN-01](GEO-VIS-OPEN-01.md).
 The build and acceptance records below describe the original draft unless dated otherwise.
 
+Build with `SMD_BUILD_GEOMETRY=ON`, `SMD_BUILD_PARAMETRIC=ON` and
+`SMD_BUILD_GEO_VISUALISER=ON` to enable the Engineering Parameters dock,
+parametric display layers and **Parametrise on Load**. Use the existing
+geometry-only options for original inspection. [GEO-VIS-PARAM operator
+workflow and Linux qualification](GEO-VIS-PARAM.md)
+
 ## Scope and baseline
 
 Task branch: `feat/geo-visualiser`. Fetched `origin` before editing on

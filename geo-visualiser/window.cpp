@@ -1,6 +1,9 @@
 #include "window.hpp"
 #include "appearance_settings.hpp"
 #include "build_info.hpp"
+#ifdef SMD_INSPECTOR_PARAMETRIC
+#include "parametric_panel.hpp"
+#endif
 #include <Standard_Version.hxx>
 #include <QToolButton>
 #include <QMenu>
@@ -157,6 +160,9 @@ Window::Window(std::filesystem::path samples, std::filesystem::path exportDirect
         projection_->setText(viewport_->perspective()?"P · Perspective":"O · Orthographic");
     };
     viewport_->projectionChanged();
+#ifdef SMD_INSPECTOR_PARAMETRIC
+    parametric_=std::make_unique<ParametricPanel>(*this,*layout);
+#endif
     qApp->installEventFilter(this);
     viewport_->selectionChanged = [&](const std::string& id) { select(id,true); };
     // Defer clearing data until the viewport's current OCCT callback has returned.
@@ -210,6 +216,9 @@ void Window::fail(const std::string& message) {
     viewport_->showDisplay(nullptr);
     viewport_->hide();
     document_.reset();
+#ifdef SMD_INSPECTOR_PARAMETRIC
+    parametric_->reset();
+#endif
     exportAction_->setEnabled(false);
     activePath_.clear();
     setWindowTitle("GEO-Visualiser");
@@ -314,6 +323,9 @@ bool Window::load(const std::filesystem::path& file) {
     // Remove the old AIS objects and pick owners before releasing their mappings.
     viewport_->showDisplay(nullptr);
     document_ = std::move(pending);
+#ifdef SMD_INSPECTOR_PARAMETRIC
+    parametric_->reset();
+#endif
     display_ = std::move(prepared);
     {
         QSignalBlocker representationBlock(representation_), componentBlock(component_), pickBlock(pick_);
@@ -333,6 +345,9 @@ bool Window::load(const std::filesystem::path& file) {
     setLoadStatus(status_->text());
     setWindowTitle("GEO-Visualiser | "+QString::fromStdU16String(file.filename().u16string()));
     exportAction_->setEnabled(true);
+#ifdef SMD_INSPECTOR_PARAMETRIC
+    parametric_->loaded(file.filename());
+#endif
     return true;
 }
 void Window::representation() {
@@ -380,7 +395,11 @@ void Window::showComponents() {
     }
     // Representation/isolation changes preserve the comparison camera. Successful
     // Open explicitly resets/Fits; the Fit button frames only foreground copies.
+#ifdef SMD_INSPECTOR_PARAMETRIC
+    parametric_->refreshViewport();
+#else
     viewport_->showDisplay(&display_,isolated,false);
+#endif
     details(nullptr);
     std::ostringstream out;
     out << std::setprecision(17) << "Loaded | " << name(display_.representation) << " | " << display_.components.size() << " component(s)";
@@ -396,6 +415,9 @@ const Entity* Window::entity(const std::string& id) const {
     return nullptr;
 }
 void Window::select(const std::string& id, bool fromViewport) {
+#ifdef SMD_INSPECTOR_PARAMETRIC
+    if(!id.empty()) parametric_->clearSelection();
+#endif
     const auto* e = entity(id);
     if(!items_.contains(id)) e = nullptr;
     selected_ = e ? id : "";
@@ -448,7 +470,11 @@ void Window::tagMenu(const QPoint& point) {
 }
 void Window::settings() {
     AppearanceDialog dialog(viewport_->appearance(),preferences_,[this](const Appearance& a) { viewport_->setAppearance(a); },this);
+#ifdef SMD_INSPECTOR_PARAMETRIC
+    if(dialog.exec()==QDialog::Accepted) parametric_->applyPreference();
+#else
     dialog.exec();
+#endif
 }
 void Window::help() {
     QDialog dialog(this);dialog.setObjectName("helpDialog");dialog.setWindowTitle("Help — GEO-Visualiser");dialog.resize(640,620);

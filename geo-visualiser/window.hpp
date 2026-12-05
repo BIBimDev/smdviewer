@@ -8,6 +8,9 @@
 #include <QPlainTextEdit>
 
 namespace inspector {
+#ifdef SMD_INSPECTOR_PARAMETRIC
+class ParametricPanel;
+#endif
 class Window : public QMainWindow {
 public:
     Window(std::filesystem::path samples, std::filesystem::path exportDirectory);
@@ -15,6 +18,11 @@ public:
 protected:
     bool eventFilter(QObject*, QEvent*) override;
 private:
+#ifdef SMD_INSPECTOR_PARAMETRIC
+    friend class ParametricPanel;
+    friend struct ParametricWindowProbe;
+    std::unique_ptr<ParametricPanel> parametric_;
+#endif
     void open();
     void exportGeometry();
     bool load(const std::filesystem::path& file);

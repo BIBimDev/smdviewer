@@ -3,6 +3,9 @@
 #include <QMouseEvent>
 #include <QWheelEvent>
 #include <QImage>
+#ifdef SMD_INSPECTOR_PARAMETRIC
+#include <QToolTip>
+#endif
 #include <V3d.hxx>
 #include <BRepBndLib.hxx>
 #include <Bnd_Box.hxx>
@@ -39,6 +42,14 @@ Viewport::Viewport(QWidget* parent) : QWidget(parent) {
     setMouseTracking(true);
     setMinimumSize(400,400);
     setFocusPolicy(Qt::StrongFocus);
+#ifdef SMD_INSPECTOR_PARAMETRIC
+    parametricHoverTimer_.setSingleShot(true);
+    parametricHoverTimer_.setInterval(520);
+    connect(&parametricHoverTimer_,&QTimer::timeout,this,[this] {
+        if(hoveredConstituent_ && parametricTooltip)
+            QToolTip::showText(parametricHoverPoint_,parametricTooltip(*hoveredConstituent_),this,rect());
+    });
+#endif
 }
 Viewport::~Viewport() {
     if(!context_.IsNull()) context_->RemoveAll(false);
@@ -81,6 +92,13 @@ void Viewport::initialize() {
     selectionSettings.SetDepthOffsetNegative();
     if(!viewer->InsertLayerAfter(selectionLayer_,selectionSettings,contextOverlayLayer_))
         throw std::runtime_error("Cannot create selected-face layer");
+#ifdef SMD_INSPECTOR_PARAMETRIC
+    auto parametricSettings=contextSettings;
+    parametricSettings.SetName("Engineering profiles, vectors and outlines");
+    parametricSettings.SetImmediate(true);
+    if(!viewer->InsertLayerAfter(parametricOverlay_,parametricSettings,selectionLayer_))
+        throw std::runtime_error("Cannot create parametric overlay layer");
+#endif
     contextSettings.SetName("Source-local origin overlay");
     // OCCT batches transparent groups until the end of the normal pass. An
     // immediate layer keeps the arrows above that fill without clearing depth.
@@ -135,6 +153,9 @@ void Viewport::setDisplayStyle(DisplayStyle style) {
             viewer->SetZLayerSettings(selectionLayer_,settings);
         }
         for(const auto& object:objects_) applyStyle(object.ais);
+#ifdef SMD_INSPECTOR_PARAMETRIC
+        for(const auto& object:parametricObjects_) styleParametric(object);
+#endif
         redraw();
     });
 }
@@ -205,6 +226,9 @@ void Viewport::populate(bool refit) {
         objects_.push_back({&c,ais});
     }
     populateContext();
+#ifdef SMD_INSPECTOR_PARAMETRIC
+    populateParametric();
+#endif
     context_->Display(origin_,0,-1,false);
     context_->Display(scaleBar_,0,-1,false);
     context_->Display(cube_,0,0,false);
@@ -218,6 +242,13 @@ void Viewport::populate(bool refit) {
     redraw();
 }
 void Viewport::showDisplay(const Display* display, int isolated, bool refit) {
+#ifdef SMD_INSPECTOR_PARAMETRIC
+    dismissParametricTooltip();
+    parametricDisplay_={};
+    parametricMode_=ParametricMode::Original;
+    pickParametric_=false;
+    parametricSelection_.reset();
+#endif
     display_ = display;
     isolated_ = isolated;
     guard([&] { populate(refit); });
@@ -229,9 +260,15 @@ void Viewport::activate() {
     context_->ClearDetected(false);
     for(const auto& o : objects_) {
         context_->Deactivate(o.ais);
+#ifdef SMD_INSPECTOR_PARAMETRIC
+        if(pickParametric_) continue;
+#endif
         if(kind_ != Kind::Body || o.component->display.ShapeType() == TopAbs_SOLID)
             context_->Activate(o.ais,mode());
     }
+#ifdef SMD_INSPECTOR_PARAMETRIC
+    activateParametric();
+#endif
 }
 void Viewport::setPickMode(Kind k) {
     kind_ = k;
@@ -286,6 +323,10 @@ bool Viewport::select(const std::string& id) {
 std::string Viewport::pick(int x, int y) {
     std::string id;
     bool cubeClick=false;
+#ifdef SMD_INSPECTOR_PARAMETRIC
+    std::optional<ConstituentId> pickedConstituent;
+    dismissParametricTooltip();
+#endif
     guard([&] {
         if(context_.IsNull()) return;
         if(const auto direction=cubeDirectionAt(x,y)) {
@@ -297,6 +338,10 @@ std::string Viewport::pick(int x, int y) {
             return;
         }
         if(cubeArea(x,y)) { cubeClick=true;id=selectedId();return; }
+#ifdef SMD_INSPECTOR_PARAMETRIC
+        if(pickParametric_ && context_->HasDetected())
+            pickedConstituent=parametricOwner(context_->DetectedOwner());
+#endif
         if(context_->HasDetected()) id = ownerId(context_->DetectedOwner());
         if(id.empty()) context_->ClearSelected(false);
         else context_->SelectDetected(AIS_SelectionScheme_Replace);
@@ -305,6 +350,9 @@ std::string Viewport::pick(int x, int y) {
     });
     // A navigation click never synchronizes/clears the inspector selection.
     if(!cubeClick && selectionChanged) selectionChanged(id);
+#ifdef SMD_INSPECTOR_PARAMETRIC
+    if(!cubeClick && pickParametric_ && parametricSelectionChanged) parametricSelectionChanged(pickedConstituent);
+#endif
     return id;
 }
 void Viewport::resetCamera() {
@@ -385,7 +433,7 @@ std::optional<V3d_TypeOfOrientation> Viewport::cubeDirectionAt(int x,int y) {
     return {};
 }
 void Viewport::fit() {
-    guard([&] { if(!view_.IsNull() && !objects_.empty()) { frameForeground(); redraw(); } });
+    guard([&] { if(!view_.IsNull() && !foregroundBounds().IsVoid()) { frameForeground(); redraw(); } });
 }
 void Viewport::frameForeground() {
     // V3d_View::FitAll also expands for zoom-persistent presentations even when
@@ -397,12 +445,19 @@ void Viewport::frameForeground() {
 Bnd_Box Viewport::foregroundBounds() const {
     Bnd_Box bounds;
     for(const auto& object:objects_) BRepBndLib::AddOptimal(object.component->display,bounds,false,false);
+#ifdef SMD_INSPECTOR_PARAMETRIC
+    bounds.Add(parametricDisplay_.foreground);
+#endif
     return bounds;
 }
 void Viewport::fitDepth() {
     if(view_.IsNull()) return;
     const auto bounds=foregroundBounds();
     Bnd_Box graphical=bounds;
+#ifdef SMD_INSPECTOR_PARAMETRIC
+    for(const auto& object:parametricDisplay_.objects)
+        if(object.graphic==ParametricGraphic::Label) graphical.Add(object.anchor);
+#endif
     // Retain the existing cube's graphical depth range, without letting it enter
     // framing or eye-clearance bounds. New context/origin never enter either box.
     if(!cube_.IsNull()) {
@@ -431,7 +486,7 @@ void Viewport::redraw() {
         }
         nativeSize_=size;
         view_->MustBeResized();
-        if(!objects_.empty()) frameForeground();
+        if(!foregroundBounds().IsVoid()) frameForeground();
     }
     fitDepth();
     if(!scaleBar_.IsNull() && heightPx>0 &&
@@ -469,6 +524,9 @@ void Viewport::showEvent(QShowEvent*) { guard([&] { if(view_.IsNull()) initializ
 void Viewport::paintEvent(QPaintEvent*) { guard([&] { redraw(); }); }
 void Viewport::resizeEvent(QResizeEvent*) { nativeSize_={};update(); }
 void Viewport::mousePressEvent(QMouseEvent* e) {
+#ifdef SMD_INSPECTOR_PARAMETRIC
+    dismissParametricTooltip();
+#endif
     if(cubeLeftGesture_) return;
     setFocus(Qt::MouseFocusReason);
     press_ = previous_ = physical(e->position()); dragged_ = false;
@@ -491,6 +549,9 @@ void Viewport::mouseMoveEvent(QMouseEvent* e) {
         else {
             const auto cubeDirection=cubeDirectionAt(p.x(),p.y());
             if(cubeArea(p.x(),p.y()) && !cubeDirection) context_->ClearDetected(false);
+#ifdef SMD_INSPECTOR_PARAMETRIC
+            hoverParametric(e->globalPosition().toPoint(),cubeArea(p.x(),p.y()));
+#endif
             redraw();
         }
     });
@@ -510,9 +571,15 @@ void Viewport::mouseReleaseEvent(QMouseEvent* e) {
     cubeLeftGesture_=false;
 }
 void Viewport::leaveEvent(QEvent*) {
+#ifdef SMD_INSPECTOR_PARAMETRIC
+    dismissParametricTooltip();
+#endif
     guard([&] { if(!context_.IsNull()) { context_->ClearDetected(false); redraw(); } });
 }
 void Viewport::wheelEvent(QWheelEvent* e) {
+#ifdef SMD_INSPECTOR_PARAMETRIC
+    dismissParametricTooltip();
+#endif
     guard([&] { if(!view_.IsNull()) { view_->SetZoom(std::pow(1.15,e->angleDelta().y()/120.0)); redraw(); } });
 }
 }

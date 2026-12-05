@@ -12,6 +12,9 @@
 namespace inspector {
 Appearance loadAppearance(QSettings&);
 bool saveAppearance(QSettings&, const Appearance&);
+#ifdef SMD_INSPECTOR_PARAMETRIC
+bool parametriseOnLoad(QSettings&);
+#endif
 // A dialog transaction owns the opening snapshot; rejection never reads rounded UI values.
 class AppearanceDialog : public QDialog {
 public:
@@ -29,5 +32,8 @@ private:
     QSlider* transparency_;
     QLabel* percent_;
     QCheckBox* showContext_;
+#ifdef SMD_INSPECTOR_PARAMETRIC
+    QCheckBox* parametriseOnLoad_;
+#endif
 };
 }
