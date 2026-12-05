@@ -72,8 +72,15 @@ int main(int argc,char** argv) {
             check(dialog.result()==QDialog::Accepted && equal(live,custom()),"OK retains preview");
         }
         check(equal(loadAppearance(store),custom()),"OK persists exact values");
-        check(store.allKeys()==QStringList{"appearance/v1/ALinear","appearance/v1/BLinear","appearance/v1/RLinear",
-            "appearance/v1/showContext","appearance/v1/transparency"},"only appearance preferences are stored");
+        auto expectedKeys=QStringList{"appearance/v1/ALinear","appearance/v1/BLinear","appearance/v1/RLinear",
+            "appearance/v1/showContext","appearance/v1/transparency"};
+#ifdef SMD_INSPECTOR_PARAMETRIC
+        expectedKeys.append("parametric/v1/parametriseOnLoad");
+#else
+        AppearanceDialog geometryOnly(live,store,apply);
+        check(!geometryOnly.findChild<QCheckBox*>("parametriseOnLoad"),"S20 geometry-only settings omit preference");
+#endif
+        check(store.allKeys()==expectedKeys,"only supported preferences are stored");
         QProcess child;child.start(QCoreApplication::applicationFilePath(),{"--read",path});
         check(child.waitForFinished(10000) && child.exitStatus()==QProcess::NormalExit && child.exitCode()==0,"preferences survive fresh process restart");
         const auto saved=bytes(path);

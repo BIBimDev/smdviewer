@@ -18,6 +18,12 @@ target_compile_features(smd-inspector-adapter PUBLIC cxx_std_20)
 
 add_library(smd-inspector-desktop STATIC viewport.cpp view_cube.cpp origin_marker.cpp scale_bar.cpp decorations.cpp window.cpp appearance_settings.cpp)
 target_link_libraries(smd-inspector-desktop PUBLIC smd-inspector-adapter Qt6::Widgets TKV3d TKOpenGl TKService TKMesh)
+if(TARGET smd-parametric-occt)
+    target_sources(smd-inspector-adapter PRIVATE parametric_model.cpp)
+    target_link_libraries(smd-inspector-adapter PUBLIC smd-parametric-occt)
+    target_compile_definitions(smd-inspector-adapter PUBLIC SMD_INSPECTOR_PARAMETRIC)
+    target_sources(smd-inspector-desktop PRIVATE parametric_panel.cpp parametric_viewport.cpp authorization_dialog.cpp)
+endif()
 if(UNIX)
     target_link_libraries(smd-inspector-desktop PRIVATE X11::X11)
 endif()
@@ -61,6 +67,24 @@ if(BUILD_TESTING)
     add_test(NAME inspector-adapter COMMAND smd-inspector-tests "${PROJECT_SOURCE_DIR}/public/samples")
     add_test(NAME inspector-export-adapter COMMAND smd-inspector-tests "${PROJECT_SOURCE_DIR}/public/samples"
         --export-adapter "$<TARGET_FILE:smd-export-qualification-tests>")
+    if(TARGET smd-parametric-occt)
+        add_executable(smd-inspector-parametric-adapter-tests parametric_adapter_tests.cpp)
+        target_link_libraries(smd-inspector-parametric-adapter-tests PRIVATE smd-inspector-adapter Qt6::Core)
+        add_test(NAME inspector-parametric-adapter COMMAND smd-inspector-parametric-adapter-tests
+            "${PROJECT_SOURCE_DIR}/public/samples/Columns")
+        add_executable(smd-inspector-parametric-ui-tests parametric_ui_tests.cpp)
+        target_link_libraries(smd-inspector-parametric-ui-tests PRIVATE smd-inspector-desktop)
+        add_test(NAME inspector-parametric-lifecycle COMMAND smd-inspector-parametric-ui-tests
+            "${PROJECT_SOURCE_DIR}/public/samples")
+        set_tests_properties(inspector-parametric-lifecycle PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+        foreach(target smd-inspector-parametric-adapter-tests smd-inspector-parametric-ui-tests)
+            set_target_properties(${target} PROPERTIES CXX_EXTENSIONS OFF)
+            if(MSVC)
+                target_compile_options(${target} PRIVATE /utf-8)
+            endif()
+        endforeach()
+        # Run the same UI runner with a capture directory for the xcb/OpenGL tests.
+    endif()
     # Explicit interactive-capable execution, not part of headless CTest.
     # smd-inspector-tests <sample-directory> --render
     # smd-inspector-tests <sample-directory> --export <qualification executable>

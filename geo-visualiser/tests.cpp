@@ -319,6 +319,10 @@ QTreeWidgetItem* firstFaceRow(QTreeWidget* tree) {
     throw std::runtime_error("UI face absent");
 }
 void workspaceChecks(Window& window,Viewport& canvas) {
+#ifndef SMD_INSPECTOR_PARAMETRIC
+    for(const auto* name:{"parametrise","parametricMode","engineeringParameters","parametricQuality"})
+        require(!window.findChild<QObject*>(name),"S20 geometry-only visualiser has no parametric controls");
+#endif
     auto* central=window.centralWidget();
     auto* representation=central->findChild<QComboBox*>("representation");
     auto* isolate=central->findChild<QComboBox*>("component");

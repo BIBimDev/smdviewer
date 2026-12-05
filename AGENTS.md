@@ -24,7 +24,7 @@ Authoritative repository: `BIBimDev/smdviewer`; integration branch: `main`.
 
 The accepted GEO-05 integration and GEO-06-INT01 starting baseline is `main` at `523e9d215bbc85f9ad3770fe7a2a8cc10f411695`, tree `5bbfaab865088f0b99a0de440d99cd946274e2e6`. [GEO-05, PR #28](https://github.com/BIBimDev/smdviewer/pull/28)
 
-The independently reviewed and Linux- and Windows-qualified GEO-06 implementation is `1f98aded416e04c8343734f41905d73c18de3f2a`, tree `63253c1c0ce7010ea962b58f3296ee01aeaceefa`. Accepted GEO-06-R01 and GEO-06-WIN01 evidence and the final integration replay are recorded in the permanent technical record. Formal GEO-06 closure follows successful authorized integration. [GEO-06.md](docs/GEO-06.md)
+GEO-06 is accepted and closed. PR #29 integrated it into `main` at `469931fe8afe34e50e53a73c0654093cab6b66d3`, tree `04f62d32e487b3c8220c816e54903e4877325dc5`. The independently reviewed and Linux- and Windows-qualified GEO-06 implementation is `1f98aded416e04c8343734f41905d73c18de3f2a`, tree `63253c1c0ce7010ea962b58f3296ee01aeaceefa`. [GEO-06 technical record](docs/GEO-06.md), [PR #29](https://github.com/BIBimDev/smdviewer/pull/29)
 
 The historical GEO-04 integration baseline verified on 20261130 was `62a38af6314646a3d22b55f9467a70f2ef0a77c8`, with reviewed implementation tree `6c7902329656f92f88abec1db11f441be82085f8`. Check the live repository and working tree for each assignment. [GEO-04, PR #25](https://github.com/BIBimDev/smdviewer/pull/25)
 
@@ -40,6 +40,7 @@ The following milestones are accepted and closed. Historical implementation deta
 | GEO-Export | Native JSON/BREP persistence, headless CLI and viewer export | [GEO-EXPORT.md](docs/GEO-EXPORT.md) |
 | GEO-04 | Typed Family.Type contract, column classification and qualified rectangular principal body B | [GEO-04.md](docs/GEO-04.md), [libparametric/README.md](libparametric/README.md) |
 | GEO-05 | Individually qualified rectangular additions and reductions, including authorized conservative reduction envelopes | [GEO-05.md](docs/GEO-05.md) |
+| GEO-06 | Complete parametric regeneration and qualification against `S` or qualified `Sh` | [GEO-06.md](docs/GEO-06.md) |
 
 ### Source and operational geometry
 
@@ -83,7 +84,7 @@ See [GEO-EXPORT.md](docs/GEO-EXPORT.md) and [libgeometry/README.md](libgeometry/
 
 ## 3. Accepted development roadmap — revised 20261205
 
-The next development objective is a reusable parametric engineering model, not another representation of final solid geometry.
+The next engineering objective is a qualified parametric model for dependable mass reinforcement processing of precast elements.
 
 Use consecutive short GEO milestone identifiers for the next geometric stages. GEO-IFC and REINF are distinct downstream development streams.
 
@@ -91,11 +92,15 @@ Use consecutive short GEO milestone identifiers for the next geometric stages. G
 | --- | --- | --- |
 | GEO-04 | Family.Type contract, column classification and rectangular principal body `B` | Accepted and closed after administrative integration |
 | GEO-05 | Individually qualified rectangular additions `A[]` and reductions `R[]`, including authorized conservative reduction envelopes | Accepted and closed after integration of PR #28 |
-| GEO-06 | Complete parametric regeneration and qualification against `S` or a qualified `Sh` | Technically accepted after independent source review and qualification on Linux and Windows. Administrative integration is pending. |
-| GEO-IFC | Parametric IFC exchange | Planned successor stream. Requires separate architectural discussion and implementation authorization. |
+| GEO-06 | Complete parametric regeneration and qualification against `S` or a qualified `Sh` | Accepted and closed after integration of PR #29 |
+| GEO-VIS-PARAM | Native parametric inspection and informed conservative authorization | D01–D17, R01 and Linux operator acceptance complete. Supplementary Windows x64/MSVC qualification passed over RDP. The owner accepted Linux AC-49 as PARTIAL. Candidate review, separate merge authorization and formal closure are pending. |
+| GEO-07 | Exact constructive subdivision of connected Boolean residuals into qualified rectangular engineering constituents | Next engineering milestone after GEO-VIS-PARAM closure. Detailed architecture and implementation authorization pending. |
+| GEO-08 | Exact additions with continuous underside Schmiege and representative production coverage assessment | Detailed architecture and implementation authorization pending |
+| GEO-IFC | Parametric IFC exchange | Deferred until GEO-07 and GEO-08 are qualified and the engineering model, family scope and coverage decisions are settled. Requires separate architecture and implementation authorization. |
 | REINF | Independent headless parametric reinforcement modules | Future independent downstream development stream |
+| Later engineering stages | Structural design and workshop-drawing generation | Future work with separate requirements and qualification |
 
-Permanent acceptance records are maintained in [GEO-04.md](docs/GEO-04.md), [GEO-05.md](docs/GEO-05.md) and [GEO-06.md](docs/GEO-06.md).
+Permanent records are maintained in [GEO-04.md](docs/GEO-04.md), [GEO-05.md](docs/GEO-05.md), [GEO-06.md](docs/GEO-06.md) and [GEO-VIS-PARAM.md](docs/GEO-VIS-PARAM.md). The [development roadmap](docs/smdviewer-Development-Roadmap-20261205.md) and [GEO-07/08 engineering scope](docs/GEO-07-08-Engineering-Scope-20261205.md) guide subsequent architecture discussions.
 
 ### GEO-04 — accepted architectural decisions (20261127)
 
@@ -135,6 +140,28 @@ GEO-04 qualification targets reference `B`, not complete solid `S`. Let `Bp` be 
 
 The constructive unions describe material assembly. The GEO-06 admissibility checks apply to every partial body before assembly, including when `Sh = (B ∖ ⋃ H_i) ∪ A`, with `H_i = Rh_i` for authorized conservative reductions and `H_i = Ri` for exact reductions. The original SMD B-rep remains authoritative. Parameter-only regeneration establishes geometry from the supplied model. Source fidelity and conservative authorization require independent qualification. [GEO-06 decisions and qualification record](docs/GEO-06.md)
 
+### Practical engineering geometry scope
+
+Preserve the authoritative original SMD B-rep, the qualified GEO-03 Boolean residuals, any derived constructive children and the qualified engineering parameters as distinct stages with verifiable correspondence. The current qualified families use constant rectangular extrusions. Apply this priority as new exact capabilities are qualified:
+
+1. Attempt exact direct interpretation.
+2. Where needed, attempt and independently qualify exact constructive subdivision.
+3. Parameterize qualified children exactly and retain their correspondence.
+4. Where exact interpretation is unavailable for a reduction, use the existing conservative path only with explicit individual authorization under GEO-05-D12 and GEO-06.
+5. Explicitly reject unsupported or inconclusive geometry and withhold the complete model. Unsupported additions have no approximation path.
+
+Keep complete GEO-06 qualification mandatory. Preview does not grant authorization. Conservative geometric qualification does not establish structural approval or reinforcement eligibility. The production coverage target is greater than 95% of an agreed representative population. Define the denominator, report exclusions explicitly and measure exact complete-element coverage, authorized conservative qualifications and future reinforcement eligibility separately. Current regression specimens do not establish production coverage. Retain the established geometric qualification requirements at any observed coverage.
+
+### GEO-07 — exact constructive subdivision
+
+Keep GEO-03 parent residuals intact and retain explicit parent-to-child lineage and child-to-parameter bijection. Every child must be a valid, positive-volume supported solid with its parent's constructive role and source-local placement. Require containment in the parent and zero positive-volume overlap, with shared boundaries permitted subject to valid topology. Independently qualify the assembled union against the parent using empty directed solid residuals, complete bidirectional bounded-face coverage of the external boundary and analytical/measured volume agreement. Preserve full precision, the `1e-7 mm` linear and Boolean tolerances and the `1 mm³` absolute volume comparison. That comparison is no residual-discard or overlap threshold. Agree a deterministic partition policy and correspondence interfaces before implementation. A qualified partition does not establish a unique original construction history.
+
+### GEO-08 — exact additions with continuous underside Schmiege
+
+The planned addition family has constant width, constant upper elevation and one continuous straight underside meeting the vertical free outer face directly. Physical attachment height `h0` and free-end height `h1` satisfy `h0 >= h1`, with positive `h1` proposed for the initial scope. Equal heights retain the rectangular family. Exclude horizontal toe, root land, intermediate transition, compound underside and variable width. Preserve the existing canonical +X/+Y axes and placements. Physical attachment/free-end heights map to canonical start/end in either order, depending on attachment side.
+
+Agree the exact parameter contract, placement, independent recognition, parameter-only regeneration and qualification in GEO-08 architecture. Until qualification, genuine inclined additions remain unsupported. Reductions retain their existing family and individually authorized conservative path. Measure representative coverage of the combined family before deciding whether further exact families are justified.
+
 ### GEO-IFC — external parametric BIM exchange
 
 - **GEO-IFC-D01 accepted:** IFC4 ADD2 TC1, STEP physical file format (IFC-SPF). Other schemas are deferred. Do not claim MVD compliance without qualification.
@@ -146,20 +173,26 @@ The constructive unions describe material assembly. The GEO-06 admissibility che
 
 ### REINF — independent engineering processing
 
-Develop our own headless parametric reinforcement modules consuming the internal parametric element model. IFC is an intermediate development deliverable and a useful external interface, **not** a required input, internal data format or runtime dependency of reinforcement processing. Third-party reinforcement generation is not a GEO-IFC acceptance requirement. Reinforcement rules, engineering design criteria and their qualification are separate future tasks.
+Develop our own headless parametric reinforcement modules consuming the internal qualified engineering model. IFC is an intermediate development deliverable and a useful external interface, **not** a required input, internal data format or runtime dependency of reinforcement processing. Visualiser presentation is also independent of native reinforcement processing. Third-party reinforcement generation is not a GEO-IFC acceptance requirement. Reinforcement rules, engineering design criteria and their qualification are separate future tasks.
 
 ```text
-Source SMD -> GEO-00/01/02 -> S -> GEO-03 -> S, B, A[], R[]
+Source SMD -> GEO-00/01/02 -> S -> GEO-03 -> S, B, original A[], R[]
                                                      |
-                         +---------------------------+------------------+
-                         |                           |                  |
-                     Inspection                 GEO-Export      GEO-04/05/06
-                                                  JSON/BREP            |
-                                                              Parametric model
-                                                                 /         \
-                                                             GEO-IFC      REINF
-                                                                |           |
-                                                               IFC    Reinforcement
+              +---------------------+----------------+------------------+
+              |                     |                                   |
+       Original inspection     GEO-Export              Exact direct interpretation or
+                                 JSON/BREP              qualified subdivision (GEO-07)
+                                                                        |
+                                             GEO-04/05 + GEO-08 parameterization
+                                             Individual conservative reductions
+                                             only with explicit authorization
+                                                                        |
+                                             GEO-06 regeneration and qualification
+                                                                        |
+                                                   Qualified internal engineering model
+                                                    /                 |                \
+                                          GEO-VIS-PARAM       GEO-IFC (deferred)     REINF
+                                             Inspection           IFC-SPF         Reinforcement
 ```
 
 Native geometry persistence, inspection and the two downstream engineering streams remain independently usable within their respective accepted contracts.

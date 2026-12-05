@@ -11,6 +11,10 @@
 #include <V3d_View.hxx>
 #include <Bnd_Box.hxx>
 #include <functional>
+#ifdef SMD_INSPECTOR_PARAMETRIC
+#include "parametric_model.hpp"
+#include <QTimer>
+#endif
 
 namespace inspector {
 enum class DisplayStyle { Shaded, Transparent, Wireframe };
@@ -20,6 +24,14 @@ public:
     ~Viewport() override;
     QPaintEngine* paintEngine() const override { return nullptr; }
     void showDisplay(const Display* display, int isolated = -1, bool refit = true);
+#ifdef SMD_INSPECTOR_PARAMETRIC
+    void showLayers(const Display*, int originalIsolation, ParametricDisplay, ParametricMode,
+                    bool pickParametric, std::optional<ConstituentId> selection);
+    void setParametricSelection(std::optional<ConstituentId>);
+    void setParametricPickTarget(bool);
+    std::function<void(std::optional<ConstituentId>)> parametricSelectionChanged;
+    std::function<QString(ConstituentId)> parametricTooltip;
+#endif
     void setDisplayStyle(DisplayStyle);
     void setShowContext(bool);
     void setAppearance(const Appearance&);
@@ -59,6 +71,27 @@ private:
     friend struct NavigationProbe;
     friend struct CaptureProbe;
     struct Object { const Component* component; occ::handle<AIS_Shape> ais; };
+#ifdef SMD_INSPECTOR_PARAMETRIC
+    friend struct ParametricViewportProbe;
+    struct ParametricObject {
+        std::size_t index;
+        occ::handle<AIS_InteractiveObject> ais;
+    };
+    void populateParametric();
+    void styleParametric(const ParametricObject&);
+    void activateParametric();
+    std::optional<ConstituentId> parametricOwner(const occ::handle<SelectMgr_EntityOwner>&) const;
+    void hoverParametric(const QPoint& global, bool overCube);
+    void dismissParametricTooltip();
+    ParametricDisplay parametricDisplay_;
+    ParametricMode parametricMode_ = ParametricMode::Original;
+    bool pickParametric_ = false;
+    std::optional<ConstituentId> parametricSelection_, hoveredConstituent_;
+    std::vector<ParametricObject> parametricObjects_;
+    Graphic3d_ZLayerId parametricOverlay_ = Graphic3d_ZLayerId_UNKNOWN;
+    QTimer parametricHoverTimer_;
+    QPoint parametricHoverPoint_;
+#endif
     void initialize();
     void populate(bool refit);
     void applyStyle(const occ::handle<AIS_Shape>&);
