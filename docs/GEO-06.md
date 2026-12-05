@@ -9,9 +9,11 @@ tree and two existing untracked entries, `.vscode/settings.json` and
 `docs/GEO-EXPORT-LEDGER.md`. The sandbox mounted its Git metadata read-only,
 so development used a clean independent checkout. [Integration baseline](https://github.com/BIBimDev/smdviewer/commit/523e9d215bbc85f9ad3770fe7a2a8cc10f411695)
 
-The owner accepted D01–D15 on 2026-12-05. This record is for independent
-supervisory source review and supplementary Windows qualification. Integration
-and milestone closure require separate authorization.
+The owner accepted D01–D15 on 2026-12-05. The independently reviewed
+implementation and supplementary Windows qualification are accepted.
+GEO-06-INT01 prepares the integration candidate. Formal closure follows
+independent review of that candidate and successful, separately authorized
+integration.
 
 ## Accepted architecture
 
@@ -26,17 +28,25 @@ and milestone closure require separate authorization.
 | D07 | Build `Sh` from original `B`, original additions and exact reductions, and independently measured authorized envelopes. |
 | D08 | Require `Sp ≡ Sh` and `Sh ⊆ S` for conservative elements. |
 | D09 | Verify all constituent correspondence and current individual D12 authorization. Collection admissibility applies in every case. |
-| D10 | Prohibit positive-volume overlap of partial bodies, addition penetration of the principal and reductions outside the principal. |
-| D11 | Require one valid connected final solid. Permit valid multi-solid intermediate and omission material. |
+| D10 | Prohibit positive-volume overlap among partial bodies in each original, regenerated and idealized collection, including conservative envelopes. Additions have no common solid material with the principal and reductions are contained within it. Shared boundaries are permitted subject to valid topology. |
+| D11 | Require one valid connected final solid. Permit valid empty or multi-solid intermediate material and auxiliary omission collections. |
 | D12 | Preserve the accepted numerical policy and caller-owned inputs. Verify analytical and measured complete volumes and independently account for the disjoint individual omissions. |
 | D13 | Reuse native Boolean and adapter infrastructure with the existing dependencies. |
 | D14 | Withhold qualification when a mandatory check fails or is inconclusive. |
 | D15 | Keep additional families, GEO-IFC and REINF outside GEO-06. |
 
-The GEO-05 envelope-overlap diagnostics remain predecessor evidence. The
-accepted GEO-06 D10 policy rejects those overlaps, including envelope–exact
-overlap, regardless of D12 authorization. The original SMD B-rep remains the
-authoritative evidence. [GEO-05 accepted contract](GEO-05.md)
+The constructive notation is `S = (B ∖ ⋃ R_j) ∪ ⋃ A_i` and
+`Sh = (B ∖ ⋃ H_j) ∪ ⋃ A_i`, where `H_j = Rh_j` for authorized
+conservative reductions and `H_j = R_j` for exact reductions. D10 requires
+admissibility of every collection before assembly. The accepted GEO-06
+policy supersedes the GEO-05 handover proposal for union-based accounting
+of overlapping envelopes. GEO-05 overlap diagnostics remain predecessor
+evidence. In GEO-06, an overlap between a conservative envelope and another
+envelope or an exact reduction fails, even with individual authorization.
+The original SMD B-rep remains the authoritative evidence. Parameter-only
+regeneration establishes the geometry of the supplied parameters. Independent
+qualification establishes source fidelity and checks current authorization.
+[GEO-05 accepted contract](GEO-05.md)
 
 ## Interfaces and implementation
 
@@ -279,7 +289,7 @@ measured idealized volume was 2,932,320,000.000001 mm³ and the whole
 omission measured 5,129,999.9999999981 mm³. These are double-precision
 observations under the existing tolerances.
 
-## Acceptance evidence
+## Primary Linux acceptance evidence
 
 Pass denotes the primary Linux implementation evidence. Independent source
 review and Windows qualification are separate from these results.
@@ -327,7 +337,148 @@ review and Windows qualification are separate from these results.
 | AC-39 | Pass. Executed on Kubuntu x86-64 with GCC 15.2.0, C++20 and exactly OCCT 8.0.1. |
 | AC-40 | Pass. The technical record, module documentation and reproduction commands are included on the development branch. |
 
-## Review boundary
+## Accepted independent review and Windows qualification
+
+The project owner accepted the GEO-06-R01 independent supervisory source
+review and GEO-06-WIN01 supplementary qualification for
+`1f98aded416e04c8343734f41905d73c18de3f2a`, tree
+`63253c1c0ce7010ea962b58f3296ee01aeaceefa`. Independent supervisory
+review of the GEO-06-INT01 candidate is a subsequent step.
+[Reviewed implementation](https://github.com/BIBimDev/smdviewer/commit/1f98aded416e04c8343734f41905d73c18de3f2a)
+
+GEO-06-WIN01 was executed on 2026-12-05 on Windows 11 Pro x64 with Visual
+Studio Community 2022 17.14.45, MSVC 19.44.35230.0, C++20, Release x64 and
+exactly OCCT 8.0.1. The following results are the accepted submitted
+evidence. The external evidence remains at
+`C:\TEMP\smd-geo06-win01-20261205` in `GEO-06-WIN01.md` and
+`linux-windows-comparison.md`. Kubuntu INT01 independently verified source
+identity and replayed the Linux suite. The external Windows logs were not
+inspected on Kubuntu.
+
+| Windows qualification | Passed |
+| --- | ---: |
+| Parser only | 2/2 |
+| Dependency-free parametric | 3/3 |
+| Geometry only | 21/21 |
+| Combined native | 96/96 |
+| Focused GEO-06 | 46/46 |
+| Focused GEO-05 | 20/20 |
+| GEO-06 synthetic controls | 32/32 |
+| Exact real specimens | 7/7 |
+| Authorized conservative specimen | 1/1 |
+| Expected real-specimen rejections | 6/6 |
+| Windows acceptance criteria | 20/20 |
+
+The submitted comparison reports matching source and regenerated volumes
+and bounded-face counts for all eight positive specimens. The largest
+Windows analytical-to-measured complete-element volume discrepancy was
+`1.91e-6 mm³`, compared with approximately `9.54e-7 mm³` in the primary
+Linux qualification. S6 reproduced 5,130,000 mm³ omitted concrete in two
+independently verified triangular prisms of 2,565,000 mm³ each, with
+20 mm maximum lateral omission per side.
+
+The Windows record reports 189 tracked files matching their Git blobs and
+24 fixture SHA-256 hashes matching before and after. The detached
+qualification checkout remained clean and the primary checkout's existing
+`.vscode/settings.json` was preserved. The Windows test identity is the
+reviewed implementation commit and tree above. Its qualification is carried
+forward through verified production, test, build and dependency identity.
+
+## GEO-06-INT01 final Linux integration verification
+
+On 2026-12-05, live GitHub `main` matched the starting commit
+`523e9d215bbc85f9ad3770fe7a2a8cc10f411695`, tree
+`5bbfaab865088f0b99a0de440d99cd946274e2e6`. Its only development successor
+on `codex/geo-06-complete-regeneration` was the reviewed implementation
+`1f98aded416e04c8343734f41905d73c18de3f2a`, tree
+`63253c1c0ce7010ea962b58f3296ee01aeaceefa`. GitHub had no existing pull
+request for this development branch at the start of INT01. The isolated
+integration checkout started clean.
+
+The final replay used fresh external Release builds on Kubuntu, Ubuntu
+26.04.1 LTS, Linux 7.0.0-44-generic x86-64, GCC 15.2.0
+(Ubuntu 15.2.0-16ubuntu1), C++20 (`__cplusplus=202002L`), glibc 2.43
+and libstdc++6 16-20260322-1ubuntu1. CMake and CTest were 4.2.3, Ninja
+was 1.13.2 and Python was 3.14.4. Native geometry found OCCT 8.0.1
+exactly, x86-64 shared Release with TBB disabled, at
+`/home/dhu/.local/opt/occt-8.0.1-visual`. The runtime modeling libraries
+resolved to that installation. nlohmann/json 3.11.3 resolved through
+`/usr/share/cmake/nlohmann_json`. The two configurations without geometry
+had no OCCT or JSON package entries in their CMake caches.
+
+| Configuration or run | Discovered and passed | CTest wall time at `-j 4` |
+| --- | ---: | ---: |
+| Parser only | 2/2 | 0.21 s |
+| Dependency-free parametric | 3/3 | 0.21 s |
+| Geometry only | 21/21 | 1.52 s |
+| Combined native | 96/96 | 11.78 s |
+| Focused GEO-06, verbose | 46/46 | 6.94 s |
+| Focused GEO-05, verbose | 20/20 | 2.75 s |
+
+The 96-test suite passed all 50 predecessor CTests. The focused GEO-06
+run passed T01–T32 and all 14 specimen invocations in the registry above:
+seven exact, one authorized conservative and six expected rejections. The
+rejections comprised four unsupported inclined-addition cases and two
+missing-authorization cases. The eight positive runs reproduced the primary
+Linux volumes and bounded-face counts in the table above, with a maximum
+absolute analytical-to-measured difference of `9.5367431640625e-7 mm³`.
+
+S6 reproduced `V(S) = 2,937,450,000 mm³` and
+`V(Sh) = V(Sp) = 2,932,320,000 mm³` at engineering precision.
+The replay measured `V(Sh)` and `V(Sp)` as
+`2,932,320,000.000001 mm³` and `V(O)` as
+`5,129,999.9999999981 mm³`. The existing assertions verified `Sp ≡ Sh`,
+`Sp ≡ St`, `Sh ⊆ S` and bidirectional correspondence of individual and
+whole omission material. They checked the two independently constructed
+triangular prisms of 2,565,000 mm³ each and 20 mm maximum lateral omission
+per side. T21 rejected the independently measured 0.28 mm³ prohibited
+overlap in both reference and regenerated admissibility. T29 rejected the
+independently measured 0.05 mm³ unexplained residual at target equivalence.
+
+### INT01 reproduction and integrity
+
+Use a clean LF checkout of the reviewed implementation or the documentation-only
+integration candidate. Run the four configurations under
+[Toolchain and reproduction](#toolchain-and-reproduction) using fresh
+directories. The INT01 run unset `DISPLAY` and `WAYLAND_DISPLAY` for the
+whole native procedure and captured the JSON CTest registry for each build.
+Run both focused replays separately from the combined suite.
+
+```bash
+unset DISPLAY WAYLAND_DISPLAY
+# In each iteration of the native reproduction loop, after building:
+ctest --test-dir "$task/$config" --show-only=json-v1
+
+ctest --test-dir "$task/combined" -R '^geo06-' -V -j 4
+ctest --test-dir "$task/combined" -R '^geo05-' -V -j 4
+```
+
+The executed script, exact expanded commands, toolchain and loader evidence,
+complete configure/build/CTest logs, full test identities and focused
+observations are in the workstation evidence directory
+`/tmp/smd-geo06-int01-20261205.Q88k3p`. In particular,
+`qualify.sh` and `commands.log` record the commands,
+`combined-test-names.txt` and `predecessor-test-names.txt` list the actual
+test identities, and `geo06-replay.log` and `geo05-replay.log` contain
+the verbose results.
+
+The replay started from a checkout with all 189 tracked files matching the
+reviewed Git blobs. The only integration edits are `AGENTS.md`,
+`docs/GEO-06.md` and `libparametric/README.md`. All 186 other tracked
+paths matched the reviewed Git blobs and file modes, including all production
+and test source, build settings, dependency locks, parser and WASM files.
+Before and after SHA-256 inventories were identical for all 20 tracked SMD
+specimens and four parser golden files. The inventory digest was
+`50a5455d66fae8d2ca41ec075679a27ce23fbd02406f42438014e6fd7f4903c6`.
+No tracked GEO-06 working ledger existed, so no ledger retirement was needed.
+
+The primary Linux WASM result remains the accepted build, 105 ABI checks
+and two build guards. INT01 verified the relevant file identities and
+replayed native qualification only. The documentation commit carries
+forward the accepted Windows results through verified implementation
+and test identity.
+
+## Scope and closure
 
 The report and output solids are in-memory derived data. D12 authorization
 still belongs to the caller and applies to the current reference collection.
@@ -335,6 +486,16 @@ Qualification is restricted to the existing rectangular principal and
 feature family and the explicit conservative reduction process. Shared
 boundary contact is allowed subject to valid final topology. The OCCT
 numerical model limits conclusions to geometry resolved by the existing
-kernel policy. Windows x64/MSVC verification is reserved for GEO-06-WIN01
-after independent source review. The assignment has no manual viewer
-verification or additional specimen qualification.
+kernel policy. The qualified specimen scope is the registry above. Other
+specimens and geometry families require separate qualification. Viewer and
+export qualification remain separate, including outstanding GEO-Export
+Windows/MSVC qualification. [GEO-Export limitations](GEO-EXPORT.md#10-known-limitations)
+
+GEO-05 is accepted and closed at the INT01 starting baseline. GEO-06 is
+technically accepted. Formal closure requires independent review of the
+exact integration candidate, separate merge authorization against the
+unchanged baseline, successful normal merge-commit integration and
+verification of local `main`, `origin/main` and GitHub `main` at the
+resulting SHA. GEO-IFC is the planned successor stream and requires its own
+architectural discussion and implementation authorization. REINF remains
+an independent downstream stream.

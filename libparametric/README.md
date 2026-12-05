@@ -195,7 +195,6 @@ inconclusive Booleans and empty or disconnected final results throw
 constituent references. A successful report contains the achieved fidelity
 and its evidence. [GEO-06 technical record](../docs/GEO-06.md)
 
-The Linux evidence applies to the documented specimens and controls. GEO-06
-Windows x64/MSVC qualification is reserved for GEO-06-WIN01. Parameter
-persistence and type catalogues remain separate work.
+Linux and Windows x64/MSVC qualification applies to the documented specimens
+and controls. Parameter persistence and type catalogues remain separate work.
 [GEO-04 accepted record](../docs/GEO-04.md) · [GEO-05 implementation and verification](../docs/GEO-05.md)
