@@ -5,6 +5,7 @@
 #include <BRepBuilderAPI_MakePolygon.hxx>
 #include <BRepGProp.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
+#include <BRepPrimAPI_MakeBox.hxx>
 #include <BRep_Tool.hxx>
 #include <GProp_GProps.hxx>
 #include <TopExp.hxx>
@@ -81,11 +82,11 @@ void frames() {
         }
     }
 }
-TopoDS_Solid triangle(std::array<gp_Pnt,3> points) {
+TopoDS_Solid triangle(std::array<gp_Pnt,3> points,gp_Vec direction={0,300,0}) {
     BRepBuilderAPI_MakePolygon wire;
     for(const auto& point:points) wire.Add(point);
     wire.Close();
-    return TopoDS::Solid(BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(wire.Wire()).Face(),gp_Vec(0,300,0)).Shape());
+    return TopoDS::Solid(BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(wire.Wire()).Face(),direction).Shape());
 }
 void checkS6(const QualifiedPresentation& model) {
     const auto& c=*model.qualification.conservative;
@@ -131,6 +132,57 @@ void checkS6(const QualifiedPresentation& model) {
     require(info.find("220 × 855 mm")!=std::string::npos && info.find("(0, 300, 0)")!=std::string::npos &&
             info.find("Original reference: R[0]")!=std::string::npos && info.find("lateral 20")!=std::string::npos,"S6 parameter and evidence tooltip");
 }
+Document syntheticReductions(std::initializer_list<TopoDS_Solid> reductions) {
+    Document document;
+    document.identity="synthetic authorization controls";
+    auto principal=BRepPrimAPI_MakeBox(gp_Pnt(-10,-20,0),20,40,100).Solid();
+    document.candidate={principal,{-10,-20,0},{10,20,100},{20,40,100},0};
+    std::vector<smd_geometry::SolidResidual> material{{principal,80'000}};
+    for(const auto& reduction:reductions) {
+        document.decomposition.reductions.push_back({reduction,smd_geometry::validatedSolidVolumeMm3(reduction),{}});
+        material=smd_geometry::cutSolidMaterial(material,reduction);
+    }
+    require(material.size()==1,"synthetic original remains connected");
+    document.source.solid=material[0].solid;
+    document.decomposition.reconstructed.solid=document.source.solid;
+    return document;
+}
+void authorizationControls() {
+    const auto first=triangle({{{-7,-9,25},{1,-9,25},{-7,-1,25}}},{0,0,4});
+    const auto second=triangle({{{-5,1,55},{3,-7,55},{3,1,55}}},{0,0,4});
+    auto document=syntheticReductions({second,first});
+    const auto none=convertForPresentation(document,"COL_multiple.smd",{});
+    require(none.quality()==ConversionQuality::AuthorizationRequired && none.authorizationRequests.size()==2 &&
+            !none.presentation,"two disjoint missing approvals produce only individual requests: "+none.diagnostic);
+    require(none.authorizationRequests[0].reference.index==0 && none.authorizationRequests[1].reference.index==1,
+            "requests use original reference order even when parameter order differs");
+    const std::array<std::size_t,2> grants{1,0};
+    const auto partial=convertForPresentation(document,"COL_multiple.smd",std::span{grants}.first(1));
+    require(partial.quality()==ConversionQuality::AuthorizationRequired && partial.authorizationRequests.size()==1 &&
+            partial.authorizationRequests[0].reference.index==0 && !partial.presentation,"one grant leaves the other request pending");
+    const auto full=convertForPresentation(document,"COL_multiple.smd",grants);
+    require(full.quality()==ConversionQuality::Conservative && full.authorizationRequests.empty(),"both grants enable complete qualification");
+
+    const auto inclined=triangle({{{10,0,25},{15,0,25},{10,0,30}}},{0,6,0});
+    document.decomposition.extensions.push_back({inclined,smd_geometry::validatedSolidVolumeMm3(inclined),{}});
+    const auto mixed=convertForPresentation(document,"COL_multiple.smd",{});
+    require(mixed.quality()==ConversionQuality::Failed && mixed.authorizationRequests.empty() && !mixed.presentation &&
+            std::ranges::any_of(mixed.featureFailures,[](const auto& error) {
+                return error.failure==FeatureFailure::UnsupportedFamily && error.reference.role==ConstructiveRole::Addition;
+            }) && std::ranges::any_of(mixed.featureFailures,[](const auto& error) {
+                return error.failure==FeatureFailure::MissingAuthorization;
+            }),"mixed diagnostics preserve the fatal addition and missing approvals");
+
+    const auto overlapping=triangle({{{-7,-9,55},{1,-9,55},{-7,-1,55}}},{0,0,4});
+    document=syntheticReductions({overlapping,second});
+    const auto blocked=convertForPresentation(document,"COL_overlap.smd",{});
+    require(blocked.quality()==ConversionQuality::Failed && !blocked.presentation && blocked.authorizationRequests.empty() &&
+            blocked.diagnostic.find("overlapping envelopes")!=std::string::npos,
+            "failed hypothetical collection check withholds all preview evidence");
+    const auto alsoBlocked=convertForPresentation(document,"COL_overlap.smd",grants);
+    require(alsoBlocked.quality()==ConversionQuality::Failed && !alsoBlocked.presentation,"actual overlapping grants remain fatal");
+    std::cout<<"R02: multiple original references, mixed fatal diagnostics and overlapping preview rejection\n";
+}
 struct Specimen {
     const char* file;
     std::size_t additions,reductions;
@@ -140,6 +192,7 @@ struct Specimen {
 };
 constexpr auto exact=ConversionQuality::Exact;
 constexpr auto failed=ConversionQuality::Failed;
+constexpr auto required=ConversionQuality::AuthorizationRequired;
 constexpr Specimen registry[]{
     {plain,0,0,exact},
     {pocket,0,1,exact},
@@ -148,12 +201,12 @@ constexpr Specimen registry[]{
     {combined,1,1,exact},
     {fourSides,9,0,exact},
     {"COL_SINGLEPOCKET_2-SIDES-VARIABLECORBEL.smd",2,1,exact},
-    {s6,2,1,failed,false,FeatureFailure::MissingAuthorization},
+    {s6,2,1,required,false,FeatureFailure::MissingAuthorization},
     {s6,2,1,ConversionQuality::Conservative,true},
     {"COL_1-POCKET_1-SIDECUT-HEAD_2-SIDES-VARIABLECORBEL.smd",2,2,failed},
     {"COL_SINGLESIDE-CUT-HEAD_2-SIDES-CRANECORBEL.smd",2,1,failed},
     {"COL_SINGLESIDE-CUT-HEAD_3-SIDES-VARIABLECORBEL.smd",3,1,failed},
-    {"COL_STEPPED-HEAD_3-SIDES_DOUBLE-CORBEL.smd",6,1,failed,false,FeatureFailure::MissingAuthorization},
+    {"COL_STEPPED-HEAD_3-SIDES_DOUBLE-CORBEL.smd",6,1,required,false,FeatureFailure::MissingAuthorization},
     {"COL_PLAIN_WIDE-HEAD.smd",2,0,failed},
 };
 void specimen(const Specimen& spec,const fs::path& directory) {
@@ -169,10 +222,72 @@ void specimen(const Specimen& spec,const fs::path& directory) {
         spec.authorize?std::span<const std::size_t>(authorization):std::span<const std::size_t>{});
     const auto elapsed=std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count();
     require(result.quality()==spec.quality, "expected "+std::string(qualityName(spec.quality))+" "+result.diagnostic);
-    if(spec.quality==failed) {
+    if(spec.quality==failed || spec.quality==required) {
         require(!result.presentation && std::ranges::any_of(result.featureFailures,[&](const auto& d) {
             return d.failure==spec.expectedFailure;
         }),"translation diagnostic and complete model withheld: "+result.diagnostic);
+        if(spec.quality==failed) require(result.authorizationRequests.empty(),"fatal failure withholds requests");
+        else require(result.authorizationRequests.size()==spec.reductions,"eligible requests withhold the actual model");
+        if(spec.file==std::string_view(s6)) {
+            require(result.authorizationRequests.size()==1,"exactly one S6 request");
+            const auto& proposal=result.authorizationRequests.front();
+            const auto& e=proposal.evidence;
+            require(proposal.reference.role==ConstructiveRole::Reduction && proposal.reference.index==0 &&
+                    proposal.documentIdentity==document->identity && proposal.parameters.axis==ExtrusionAxis::Y,
+                    "original reduction identity, document and +Y retained");
+            close(proposal.parameters.type.bxMm,220,"S6 preview section width");
+            close(proposal.parameters.type.byMm,855,"S6 preview section height");
+            close(proposal.parameters.lengthMm,300,"S6 preview extrusion length");
+            close(e.originalVolumeMm3,51'300'000,"S6 preview original volume",1e-5);
+            close(e.envelopeVolumeMm3,56'430'000,"S6 preview envelope volume",1e-5);
+            close(e.residualVolumeMm3,5'130'000,"S6 preview omission volume",1e-5);
+            close(proposal.reductionIncreasePercent(),10,"relative increase uses the original reduction denominator");
+            require(e.residuals.size()==2,"two independent omission records");
+            std::vector<double> lateral;
+            for(const auto& piece:e.residuals) {
+                close(piece.volumeMm3,2'565'000,"S6 preview omission piece",1e-5);
+                if(piece.minusULateralOffsetMm) lateral.push_back(*piece.minusULateralOffsetMm);
+                if(piece.plusULateralOffsetMm) lateral.push_back(*piece.plusULateralOffsetMm);
+            }
+            require(lateral.size()==2,"two lateral measurements");
+            for(double offset:lateral) close(offset,20,"S6 preview lateral offset");
+
+            const auto preview=prepareAuthorizationPreview(*document,proposal);
+            require(preview.objects.size()==4 && preview.objects[0].graphic==ParametricGraphic::PreviewOriginal &&
+                    preview.objects[1].graphic==ParametricGraphic::PreviewEnvelope,"isolated original, envelope and omissions");
+            require(std::ranges::none_of(preview.objects,[](const auto& graphic) { return graphic.id.has_value(); }),
+                    "preview objects have no qualified constituent IDs");
+            const auto& original=document->decomposition.reductions[0].solid;
+            require(!preview.objects[0].shape.IsPartner(original) &&
+                    !preview.objects[1].shape.IsPartner(proposal.envelope),"preview uses private display copies");
+            smd_geometry::verifySolidEquivalence(original,TopoDS::Solid(preview.objects[0].shape));
+            smd_geometry::verifySolidEquivalence(proposal.envelope,TopoDS::Solid(preview.objects[1].shape));
+            const std::array expected{
+                triangle({{{-110,-250,9380},{-90,-250,9380},{-110,-250,10235}}}),
+                triangle({{{110,-250,9380},{90,-250,9380},{110,-250,10235}}})};
+            std::array<bool,2> matched{};
+            for(std::size_t i=0;i<2;++i) {
+                const auto& graphic=preview.objects[i+2];
+                require(graphic.graphic==ParametricGraphic::Omission && graphic.omission &&
+                        graphic.omission->reference && graphic.omission->reference->index==0 &&
+                        graphic.omission->solidIndex==i && !graphic.shape.IsPartner(proposal.omissions[i].solid),
+                        "private preview omission preserves current reference and ordinal");
+                for(std::size_t j=0;j<2;++j) {
+                    if(matched[j]) continue;
+                    try { smd_geometry::verifySolidEquivalence(expected[j],TopoDS::Solid(graphic.shape)); }
+                    catch(const std::runtime_error&) { continue; }
+                    matched[j]=true;
+                    break;
+                }
+            }
+            require(matched[0] && matched[1],"preview displays both independent triangular prisms");
+            auto different=*document;
+            different.identity="other document";
+            bool rejected=false;
+            try { prepareAuthorizationPreview(different,proposal); }
+            catch(const std::invalid_argument&) { rejected=true; }
+            require(rejected,"stale request cannot prepare a preview for another document");
+        }
     } else {
         const auto& model=*result.presentation;
         const auto& parameters=*model.translation.element;
@@ -256,6 +371,7 @@ int main(int argc,char** argv) {
     try {
         require(argc==2,"usage: smd-inspector-parametric-adapter-tests <Columns>");
         frames();
+        authorizationControls();
         for(const auto& spec:registry) {
             try { specimen(spec,argv[1]); }
             catch(const std::exception& e) { throw std::runtime_error(std::string(spec.file)+": "+e.what()); }

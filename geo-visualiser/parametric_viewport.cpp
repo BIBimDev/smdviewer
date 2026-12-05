@@ -60,6 +60,8 @@ private:
 
 Quantity_Color accent(const ParametricDisplay::Object& graphic) {
     if(graphic.graphic==ParametricGraphic::Omission) return {1.0,0.55,0.08,Quantity_TOC_sRGB};
+    if(graphic.graphic==ParametricGraphic::PreviewOriginal) return {0.35,0.95,0.98,Quantity_TOC_sRGB};
+    if(graphic.graphic==ParametricGraphic::PreviewEnvelope) return {0.56,0.68,0.91,Quantity_TOC_sRGB};
     if(!graphic.id) return {0.66,0.75,0.85,Quantity_TOC_sRGB};
     switch(graphic.id->role) {
     case ConstructiveRole::Principal: return {0.27,0.72,1.0,Quantity_TOC_sRGB};
@@ -97,7 +99,8 @@ void Viewport::populateParametric() {
             shape->Attributes()->SetUIsoAspect(new Prs3d_IsoAspect(Quantity_NOC_BLACK,Aspect_TOL_SOLID,1,0));
             shape->Attributes()->SetVIsoAspect(new Prs3d_IsoAspect(Quantity_NOC_BLACK,Aspect_TOL_SOLID,1,0));
             shape->Attributes()->SetFaceBoundaryDraw(true);
-            if(graphic.graphic==ParametricGraphic::Vector || graphic.graphic==ParametricGraphic::Profile ||
+            if(graphic.graphic==ParametricGraphic::PreviewOriginal ||
+               graphic.graphic==ParametricGraphic::Vector || graphic.graphic==ParametricGraphic::Profile ||
                (graphic.graphic==ParametricGraphic::Body && parametricMode_==ParametricMode::Combined))
                 shape->SetZLayer(parametricOverlay_);
             context_->Display(shape,AIS_WireFrame,-1,false);
@@ -122,7 +125,7 @@ void Viewport::styleParametric(const ParametricObject& object) {
     const bool vector=graphic.graphic==ParametricGraphic::Vector;
     const bool body=graphic.graphic==ParametricGraphic::Body;
     const bool regenerated=graphic.graphic==ParametricGraphic::Regenerated;
-    const bool wire=vector || (body && parametricMode_==ParametricMode::Combined) ||
+    const bool wire=vector || graphic.graphic==ParametricGraphic::PreviewOriginal || (body && parametricMode_==ParametricMode::Combined) ||
                     ((body || regenerated) && style_==DisplayStyle::Wireframe);
     auto fill=accent(graphic);
     if(body && graphic.id->role==ConstructiveRole::Principal && !wire)
@@ -140,7 +143,8 @@ void Viewport::styleParametric(const ParametricObject& object) {
     if(profile) transparency=0.35;
     else if(body) transparency=style_==DisplayStyle::Transparent?transparency_:0.65;
     else if(regenerated) transparency=style_==DisplayStyle::Transparent?transparency_:0.0;
-    else if(!vector) transparency=0.16; // Qualified omission.
+    else if(graphic.graphic==ParametricGraphic::PreviewEnvelope) transparency=0.78;
+    else if(graphic.graphic==ParametricGraphic::Omission) transparency=0.16;
     if(wire) transparency=0.0;
     context_->SetTransparency(shape,transparency,false);
     context_->Redisplay(shape,false);

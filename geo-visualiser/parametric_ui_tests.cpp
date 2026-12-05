@@ -6,7 +6,6 @@
 #include <QDialogButtonBox>
 #include <QElapsedTimer>
 #include <QImage>
-#include <QMessageBox>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPushButton>
@@ -23,6 +22,7 @@ struct ParametricWindowProbe {
     static const auto& document(const Window& window) { return window.document_; }
     static const auto* model(const Window& window) { return window.parametric_->model(); }
     static const auto& authorization(const Window& window) { return window.parametric_->authorizedReductions_; }
+    static const auto& pending(const Window& window) { return window.parametric_->result_.authorizationRequests; }
     static const auto& selected(const Window& window) { return window.parametric_->selected_; }
     static Viewport& viewport(Window& window) { return *window.viewport_; }
 };
@@ -95,13 +95,29 @@ bool savedAutomatic() {
     preferences.setFallbacksEnabled(false);
     return parametriseOnLoad(preferences);
 }
-void authorize(Window& window,bool confirm=true) {
-    modal([&] { click(window,"authorizeReduction"); },[&](QDialog& dialog) {
-        auto* prompt=qobject_cast<QMessageBox*>(&dialog);
-        require(prompt && prompt->objectName()=="conservativeAuthorization" && prompt->text().contains("R[0]") &&
-                prompt->text().contains("may intentionally omit concrete"),"individual original-reference warning");
-        prompt->button(confirm?QMessageBox::Yes:QMessageBox::Cancel)->click();
+constexpr auto authorizationRequired="AUTHORIZATION REQUIRED";
+template<class Callback>
+void authorizationRequest(Window& window,const std::function<void()>& trigger,Callback&& respond) {
+    modal(trigger,[&](QDialog& dialog) {
+        require(dialog.objectName()=="conservativeAuthorization" &&
+                widget<QLabel>(dialog,"authorizationReference").text()==QString(s6)+"  ·  R[0]",
+                "informed request identifies the actual current specimen and reference");
+        auto& values=widget<QPlainTextEdit>(dialog,"authorizationEvidence");
+        for(const auto* value:{"51,300,000 mm³","220 × 855 mm","+Y · 300 mm","56,430,000 mm³",
+                              "5,130,000 mm³","10.000 %","2,565,000 mm³","−U max 20 mm","+U max 20 mm"})
+            require(values.toPlainText().contains(value),std::string("S6 engineering request value ")+value);
+        widget<QCheckBox>(dialog,"authorizationPrecision").setChecked(true);
+        require(!values.toPlainText().contains("51,300,000 mm³") &&
+                values.toPlainText().contains("Increase relative to Ri"),"full-precision evidence available");
+        widget<QCheckBox>(dialog,"authorizationPrecision").setChecked(false);
+        require(WindowState::authorization(window).empty() && !WindowState::model(window) &&
+                quality(window,authorizationRequired),"request leaves active authorization and model unchanged");
+        respond(dialog);
     });
+}
+void authorize(Window& window) {
+    authorizationRequest(window,[&] { click(window,"authorizeReduction"); },
+                         [](QDialog& dialog) { click(dialog,"confirmAuthorization"); });
 }
 void load(Window& window,const fs::path& file) {
     require(WindowState::load(window,file),"successful original load "+pathText(file));
@@ -134,13 +150,16 @@ void lifecycle(const fs::path& samples,const fs::path& output) {
         require(quality(reopened,"EXACT") && widget<QPushButton>(reopened,"parametrise").isHidden(),
                 "S05/11 separately constructed application window reads ON and converts successful startup load");
     }
-    load(window,columns/s6);
-    require(quality(window,"FAILED") && !WindowState::model(window) && WindowState::document(window) &&
-            WindowState::authorization(window).empty(),"S13/16/19 automatic attempt clears previous model, preserves new original, and grants no D12 authorization");
+    authorizationRequest(window,[&] { load(window,columns/s6); },
+                         [](QDialog& dialog) { click(dialog,"declineAuthorization"); });
+    require(quality(window,authorizationRequired) && !WindowState::model(window) && WindowState::document(window) &&
+            WindowState::authorization(window).empty(),"S13/19 automatic attempt and decline preserve new original without authorization");
     require(window.windowTitle().contains(s6) && widget<QAction>(window,"exportAction").isEnabled() &&
             !widget<QComboBox>(window,"parametricMode").isEnabled(),"P21 failed automatic conversion preserves current original and export");
-    authorize(window,false);
-    require(quality(window,"FAILED") && WindowState::authorization(window).empty(),"dismissed authorization grants nothing");
+    authorizationRequest(window,[&] { click(window,"authorizeReduction"); },
+                         [](QDialog& dialog) { dialog.close(); });
+    require(quality(window,authorizationRequired) && WindowState::authorization(window).empty() &&
+            !QApplication::activeModalWidget(),"cancelled request retains the state and does not reopen");
     click(window,"inspectReduction");
     require(widget<QComboBox>(window,"representation").currentIndex()==int(Representation::Reductions) &&
             widget<QComboBox>(window,"component").currentIndex()==1,"P22 inspect actual isolated R[0]");
@@ -154,22 +173,43 @@ void lifecycle(const fs::path& samples,const fs::path& output) {
     require(WindowState::document(window)==doc && WindowState::model(window)==qualified &&
             WindowState::authorization(window)==std::vector<std::size_t>{0},"S15 failed load retains original, qualified result, and authorization");
     click(window,"authorizeReduction");
-    require(quality(window,"FAILED") && !WindowState::model(window) && WindowState::authorization(window).empty(),
-            "S18 withdrawal invalidates conservative state and retries exact-only");
+    require(quality(window,authorizationRequired) && !WindowState::model(window) && WindowState::authorization(window).empty() &&
+            !QApplication::activeModalWidget(),"S18 withdrawal restores authorization-required state without a repeated prompt");
     authorize(window);
     require(quality(window,"CONSERVATIVE"),"re-authorization still qualifies");
-    load(window,columns/s6);
-    require(quality(window,"FAILED") && WindowState::authorization(window).empty(),"S14 same-file reload clears authorization and requalifies");
+    authorizationRequest(window,[&] { load(window,columns/s6); },
+                         [](QDialog& dialog) { click(dialog,"declineAuthorization"); });
+    require(quality(window,authorizationRequired) && WindowState::authorization(window).empty(),
+            "S14 same-file reload clears authorization and reassesses");
+    load(window,columns/"COL_PLAIN_WIDE-HEAD.smd");
+    require(quality(window,"FAILED") && WindowState::pending(window).empty() &&
+            window.windowTitle().contains("WIDE-HEAD") && widget<QAction>(window,"exportAction").isEnabled(),
+            "S16 fatal automatic conversion preserves the original, with no authorization request");
     setAuto(window,true,true,true);
     require(!savedAutomatic() && !button.isHidden() && quality(window,"FAILED"),"S06/09 accepted defaults restore OFF without running conversion");
+    load(window,columns/s6);
+    authorizationRequest(window,[&] { click(window,"parametrise"); },[&](QDialog& request) {
+        modal([&] { click(request,"previewAuthorization"); },[&](QDialog& preview) {
+            require(preview.objectName()=="authorizationPreview" &&
+                    widget<QLabel>(preview,"authorizationPreviewTitle").text().contains("PREVIEW — NOT AUTHORIZED"),
+                    "dedicated preview window identifies its actual authorization state");
+            require(widget<QLabel>(preview,"authorizationPreviewError").text().contains("Preview unavailable") &&
+                    WindowState::authorization(window).empty(),"offscreen rendering failure stays private to the preview");
+            load(window,columns/plain);
+        });
+    });
+    require(quality(window,"NOT CONVERTED") && WindowState::pending(window).empty() &&
+            WindowState::authorization(window).empty() && !QApplication::activeModalWidget(),
+            "successful specimen change closes both open dialogs and clears the preview and approval state");
+    load(window,columns/s6);
+    authorizationRequest(window,[&] { click(window,"parametrise"); },
+                         [](QDialog& dialog) { click(dialog,"declineAuthorization"); });
     authorize(window);
-    require(quality(window,"NOT CONVERTED") && !WindowState::model(window),"manual authorization invalidates and waits for Parametrise");
-    click(window,"parametrise");
-    require(quality(window,"CONSERVATIVE"),"manual conversion uses current individual authorization");
+    require(quality(window,"CONSERVATIVE") && WindowState::authorization(window)==std::vector<std::size_t>{0},
+            "manual authorization runs complete qualification immediately");
     click(window,"authorizeReduction");
-    require(quality(window,"NOT CONVERTED") && !WindowState::model(window),"P23 manual withdrawal invalidates immediately");
-    click(window,"parametrise");
-    require(quality(window,"FAILED"),"manual retry after withdrawal requires authorization");
+    require(quality(window,authorizationRequired) && !WindowState::model(window) && WindowState::authorization(window).empty(),
+            "P23 manual withdrawal restores authorization required");
     const auto renamed=output/"unclassified.smd";
     fs::copy_file(columns/plain,renamed);
     load(window,renamed);
@@ -190,8 +230,7 @@ bool blue(QColor color) { return color.blue()>200 && color.green()>130 && color.
 bool amber(QColor color) { return color.red()>190 && color.green()>90 && color.green()<195 && color.blue()<90; }
 bool yellow(QColor color) { return color.red()>210 && color.green()>200 && color.blue()<90; }
 
-QImage capture(Window& window,const fs::path& output,std::string_view name) {
-    auto& view=WindowState::viewport(window);
+QImage capture(QWidget& window,Viewport& view,const fs::path& output,std::string_view name) {
     settle(110);
     view.redraw();
     const auto raster=output/(std::string(name)+"-viewport.png");
@@ -205,6 +244,9 @@ QImage capture(Window& window,const fs::path& output,std::string_view name) {
     require(frame.save(QString::fromStdU16String((output/(std::string(name)+".png")).u16string())),
             "save application widgets and OCCT frame");
     return image;
+}
+QImage capture(Window& window,const fs::path& output,std::string_view name) {
+    return capture(window,WindowState::viewport(window),output,name);
 }
 void hover(Viewport& view,QPoint pixel) {
     const auto logical=(QPointF(pixel)/view.devicePixelRatioF()).toPoint();
@@ -329,20 +371,58 @@ void desktop(const fs::path& samples,const fs::path& output) {
     capture(window,output,"C07-regenerated");
 
     load(window,columns/s6);
-    click(window,"parametrise");
-    require(quality(window,"FAILED") && ViewState::original(view),"P21 failed conversion still renders original");
-    capture(window,output,"C11-failed");
+    const auto s6Before=geometryBytes(*WindowState::document(window));
+    QTemporaryDir previewExports;
+    require(previewExports.isValid(),"private desktop export regression directory");
+    const fs::path exportDirectory(previewExports.path().toStdU16String());
+    exportDocument(*WindowState::document(window),exportDirectory/"before.json");
+    authorizationRequest(window,[&] { click(window,"parametrise"); },[](QDialog& dialog) {
+        click(dialog,"declineAuthorization");
+    });
+    require(quality(window,authorizationRequired) && ViewState::original(view),"P21 original renders after an exact-only attempt");
+    capture(window,output,"R02-01-authorization-required");
+    const auto originalCamera=view.camera();
+    authorizationRequest(window,[&] { click(window,"authorizeReduction"); },[&](QDialog& request) {
+        require(request.grab().save(QString::fromStdU16String((output/"R02-02-authorization-request.png").u16string())),
+                "capture live request with quantitative evidence");
+        modal([&] { click(request,"previewAuthorization"); },[&](QDialog& preview) {
+            auto* previewView=dynamic_cast<Viewport*>(preview.findChild<QWidget*>("authorizationPreviewViewport"));
+            require(previewView && previewView!=&view && previewView->ready() && previewView->error().empty(),
+                    "separate native preview viewport is ready");
+            require(widget<QLabel>(preview,"authorizationPreviewTitle").text().contains("PREVIEW — NOT AUTHORIZED") &&
+                    ViewState::graphicCount(*previewView,Graphic::PreviewOriginal)==1 &&
+                    ViewState::graphicCount(*previewView,Graphic::PreviewEnvelope)==1 &&
+                    ViewState::graphicCount(*previewView,Graphic::Omission)==2 &&
+                    !ViewState::selectionTarget(*previewView),"distinct, non-qualified preview presentation objects");
+            previewView->orient(V3d_XnegYnegZpos);
+            previewView->fit();
+            const auto image=capture(preview,*previewView,output,"R02-03-unauthorized-preview");
+            require(pixelCount(image,amber)>500 && pixelCount(image,[](QColor color) {
+                return color.green()>200 && color.blue()>200 && color.red()<135;
+            })>80,"distinct cyan original and amber omissions are actually drawn");
+            widget<QCheckBox>(preview,"previewEnvelope").setChecked(false);
+            require(ViewState::graphicCount(*previewView,Graphic::PreviewEnvelope)==0 &&
+                    ViewState::graphicCount(*previewView,Graphic::Omission)==2,"preview layer visibility independent");
+            click(preview,"closeAuthorizationPreview");
+        });
+        click(request,"declineAuthorization");
+    });
+    require(quality(window,authorizationRequired) && WindowState::authorization(window).empty() &&
+            ViewState::graphics(view).empty() && geometryBytes(*WindowState::document(window))==s6Before &&
+            view.camera()->Center().Distance(originalCamera->Center())<1e-7 &&
+            view.camera()->Scale()==originalCamera->Scale(),"closing preview and declining leave ordinary inspection intact");
+    exportDocument(*WindowState::document(window),exportDirectory/"after.json");
+    require(fileBytes(exportDirectory/"before.json")==fileBytes(exportDirectory/"after.json"),
+            "unauthorized preview preserves the original GEO-Export payload byte-for-byte");
     authorize(window);
-    click(window,"parametrise");
     require(quality(window,"CONSERVATIVE"),"P20 desktop conservative state");
     model=WindowState::model(window);
-    const auto s6Before=geometryBytes(*WindowState::document(window));
     const auto qualifiedBefore=geometryBytes(*model);
     visibility(window,"visibleOmission",true);
     layer(window,Mode::Regenerated);
     view.orient(V3d_Yneg);
     view.fit();
-    const auto omission=capture(window,output,"C08-omission");
+    const auto omission=capture(window,output,"R02-04-authorized-conservative");
     require(ViewState::graphicCount(view,Graphic::Omission)==2 && pixelCount(omission,amber)>20,
             "P24 two qualified omission bodies produce amber framebuffer pixels");
     layer(window,Mode::Parametric);
@@ -364,10 +444,10 @@ void desktop(const fs::path& samples,const fs::path& output) {
         dialog.reject();
     });
     click(window,"authorizeReduction");
-    require(quality(window,"NOT CONVERTED") && ViewState::graphics(view).empty() && ViewState::original(view),
+    require(quality(window,authorizationRequired) && ViewState::graphics(view).empty() && ViewState::original(view),
             "P23 live conservative graphics removed upon withdrawal");
     require(view.error().empty(),"repeated rendering and document changes leave the viewport usable");
-    std::cout<<"PASS — xcb/OpenGL rendering, profiles, full arrows, viewport/tree selection, hovering, isolation and omissions\n";
+    std::cout<<"PASS — xcb/OpenGL rendering, profiles, full arrows, viewport/tree selection, hovering, isolation, informed authorization and omissions\n";
 }
 }
 int main(int argc,char** argv) {

@@ -43,12 +43,23 @@ struct QualifiedPresentation {
     TopoDS_Solid regenerated;
 };
 
-enum class ConversionQuality { NotConverted, Converting, Exact, Conservative, Failed };
+struct AuthorizationProposal {
+    std::string documentIdentity;
+    FeatureReference reference;
+    smd_parametric::RectangularFeatureInstance parameters;
+    smd_parametric::ConservativeReductionReport evidence;
+    TopoDS_Solid envelope;
+    std::vector<smd_geometry::SolidResidual> omissions;
+    double reductionIncreasePercent() const;
+};
+
+enum class ConversionQuality { NotConverted, Converting, Exact, AuthorizationRequired, Conservative, Failed };
 const char* qualityName(ConversionQuality);
 struct ConversionResult {
     std::optional<QualifiedPresentation> presentation;
     std::vector<smd_parametric::FeatureDiagnostic> featureFailures;
     std::string diagnostic;
+    std::vector<AuthorizationProposal> authorizationRequests{};
     ConversionQuality quality() const;
 };
 ConversionResult convertForPresentation(const Document&, std::string_view basename,
@@ -60,7 +71,7 @@ struct ParametricVisibility {
     bool profiles = true, vectors = true, omission = false, labels = true;
     bool includes(ConstructiveRole) const;
 };
-enum class ParametricGraphic { Body, Profile, Vector, Label, Regenerated, Omission };
+enum class ParametricGraphic { Body, Profile, Vector, Label, Regenerated, Omission, PreviewOriginal, PreviewEnvelope };
 struct ParametricDisplay {
     struct OmissionIdentity {
         // Empty reference identifies a member of GEO-06's whole omission.
@@ -80,6 +91,7 @@ struct ParametricDisplay {
 };
 ParametricDisplay prepareParametricDisplay(const QualifiedPresentation&, ParametricMode,
                                            const ParametricVisibility&, std::optional<ConstituentId> isolation);
+ParametricDisplay prepareAuthorizationPreview(const Document&, const AuthorizationProposal&);
 std::string describeConstituent(const QualifiedPresentation&, const ParametricConstituent&);
 std::string describeQualification(const QualifiedPresentation&);
 } // namespace inspector

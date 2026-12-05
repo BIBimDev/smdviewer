@@ -1,11 +1,11 @@
 #include "parametric_panel.hpp"
 #include "appearance_settings.hpp"
+#include "authorization_dialog.hpp"
 #include "window.hpp"
 #include <QApplication>
 #include <QDockWidget>
 #include <QHBoxLayout>
 #include <QMenu>
-#include <QMessageBox>
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QToolButton>
@@ -26,7 +26,7 @@ ParametricPanel::ParametricPanel(Window& window,QVBoxLayout& layout) : window_(w
     convert_=new QPushButton("Parametrise");
     convert_->setObjectName("parametrise");
     bar->addWidget(convert_);
-    connect(convert_,&QPushButton::clicked,this,&ParametricPanel::convert);
+    connect(convert_,&QPushButton::clicked,this,[this] { convert(true); });
     quality_=new QLabel;
     quality_->setObjectName("parametricQuality");
     quality_->setTextFormat(Qt::PlainText);
@@ -153,7 +153,10 @@ void ParametricPanel::applyPreference() {
 void ParametricPanel::reset() {
     basename_.clear();
     authorizedReductions_.clear();
-    attempted_=false;
+    if(auto* request=openRequest_.data()) {
+        openRequest_.clear();
+        request->reject();
+    }
     result_={};
     {
         QSignalBlocker block(mode_), reductionBlock(reduction_), omissionBlock(omission_);
@@ -174,7 +177,7 @@ void ParametricPanel::loaded(const std::filesystem::path& basename) {
             reduction_->addItem(QString::fromStdString(referenceName({ConstructiveRole::Reduction,i})));
     }
     updateControls();
-    if(automatic_) convert();
+    if(automatic_) convert(true);
 }
 void ParametricPanel::showQuality(ConversionQuality state) {
     quality_->setText(QString::fromLatin1(qualityName(state)));
@@ -182,6 +185,7 @@ void ParametricPanel::showQuality(ConversionQuality state) {
     QString colors;
     switch(state) {
     case ConversionQuality::Exact: colors="background:#d7f3df;color:#14522b;";break;
+    case ConversionQuality::AuthorizationRequired:
     case ConversionQuality::Conservative: colors="background:#ffe8ba;color:#593605;";break;
     case ConversionQuality::Failed: colors="background:#f9dbd9;color:#741c15;";break;
     default: break;
@@ -189,11 +193,10 @@ void ParametricPanel::showQuality(ConversionQuality state) {
     quality_->setStyleSheet(QString::fromLatin1(style)+colors);
     quality_->setToolTip(QString::fromStdString(result_.diagnostic));
 }
-void ParametricPanel::convert() {
-    if(!window_.document_ || converting_) return;
+void ParametricPanel::convert(bool offerRequest) {
+    if(!window_.document_ || converting_ || openRequest_) return;
     const auto previousMode=mode();
     converting_=true;
-    attempted_=true;
     result_={};
     showQuality(ConversionQuality::Converting);
     rebuildTree();
@@ -210,10 +213,13 @@ void ParametricPanel::convert() {
         mode_->setCurrentIndex(static_cast<int>(model()?
             (previousMode==ParametricMode::Original?ParametricMode::Parametric:previousMode):ParametricMode::Original));
     }
+    if(!result_.authorizationRequests.empty() && !requestFor(reduction_->currentIndex()))
+        reduction_->setCurrentIndex(static_cast<int>(result_.authorizationRequests.front().reference.index));
     showQuality(result_.quality());
     rebuildTree();
     refreshViewport();
     if(model()) window_.viewport_->fit();
+    if(offerRequest && requestFor(reduction_->currentIndex())) changeAuthorization();
 }
 void ParametricPanel::rebuildTree() {
     QSignalBlocker treeBlock(tree_), isolateBlock(isolate_);
@@ -248,6 +254,8 @@ void ParametricPanel::rebuildTree() {
         details_->setPlainText(QString::fromStdString(describeQualification(*data)));
     } else {
         auto message=result_.diagnostic;
+        if(!result_.authorizationRequests.empty())
+            message+="\n\nSelect the original reduction and choose Review request… to inspect its evidence.";
         if(message.empty()) message=converting_?"Running GEO-04/05/06 qualification…":"Load a specimen and use Parametrise to see the engineering model.";
         details_->setPlainText(QString::fromStdString(message));
     }
@@ -275,10 +283,12 @@ void ParametricPanel::updateControls() {
     window_.tree_->setEnabled(inspectOriginal);
     const int reduction=reduction_->currentIndex();
     inspect_->setEnabled(reduction>=0 && !converting_);
-    authorize_->setEnabled(reduction>=0 && attempted_ && !converting_);
     const bool authorized=reduction>=0 && std::ranges::find(authorizedReductions_,std::size_t(reduction))!=authorizedReductions_.end();
-    authorize_->setText(authorized?"Withdraw":"Authorize…");
-    authorize_->setToolTip(attempted_?"Change authorization for the selected current R only.":"Run exact-only parameterization first.");
+    const bool available=requestFor(reduction)!=nullptr;
+    authorize_->setEnabled(!converting_ && (authorized || available));
+    authorize_->setText(authorized?"Withdraw":"Review request…");
+    authorize_->setToolTip(authorized?"Withdraw approval for the selected original reduction.":
+                          "Review available conservative evidence for the selected original reduction.");
 }
 void ParametricPanel::refreshViewport() {
     if(!window_.document_) return;
@@ -347,35 +357,32 @@ void ParametricPanel::inspectReduction() {
     window_.component_->setCurrentIndex(index+1);
     window_.viewport_->fit();
 }
+const AuthorizationProposal* ParametricPanel::requestFor(int reductionIndex) const {
+    if(reductionIndex<0 || !window_.document_) return nullptr;
+    for(const auto& proposal:result_.authorizationRequests)
+        if(proposal.reference.index==static_cast<std::size_t>(reductionIndex) &&
+           proposal.documentIdentity==window_.document_->identity) return &proposal;
+    return nullptr;
+}
 void ParametricPanel::changeAuthorization() {
     const auto doc=window_.document_;
     const int index=reduction_->currentIndex();
-    if(!doc || index<0 || converting_ || !attempted_) return;
+    if(!doc || index<0 || converting_ || openRequest_) return;
     const auto ref=static_cast<std::size_t>(index);
     const auto found=std::ranges::find(authorizedReductions_,ref);
     if(found!=authorizedReductions_.end()) {
         authorizedReductions_.erase(found);
-    } else {
-        const auto& reduction=doc->decomposition.reductions.at(ref);
-        QMessageBox prompt(QMessageBox::Warning,"Authorize conservative reduction",
-            QString("Allow an independently qualified conservative envelope for current %1 (%2 mm³)? "
-                    "This may intentionally omit concrete. Authorization applies only to this original reduction "
-                    "in the current loaded document.")
-                .arg(reduction_->currentText(),QString::number(reduction.volumeMm3,'g',15)),
-            QMessageBox::Yes|QMessageBox::Cancel,&window_);
-        prompt.setObjectName("conservativeAuthorization");
-        prompt.setDefaultButton(QMessageBox::Cancel);
-        if(prompt.exec()!=QMessageBox::Yes || doc!=window_.document_) return;
-        authorizedReductions_.push_back(ref);
+        convert(false);
+        return;
     }
-    result_={};
-    {
-        const QSignalBlocker block(mode_);
-        mode_->setCurrentIndex(0);
-    }
-    showQuality(ConversionQuality::NotConverted);
-    rebuildTree();
-    refreshViewport();
-    if(automatic_) convert();
+    const auto* proposal=requestFor(index);
+    if(!proposal) return;
+    AuthorizationDialog request(*doc,*proposal,window_.activePath_,&window_);
+    openRequest_=&request;
+    const auto decision=request.exec();
+    if(openRequest_==&request) openRequest_.clear();
+    if(decision!=QDialog::Accepted || doc!=window_.document_) return;
+    authorizedReductions_.push_back(ref);
+    convert(false);
 }
 } // namespace inspector

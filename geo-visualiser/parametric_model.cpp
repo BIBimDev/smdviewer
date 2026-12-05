@@ -110,22 +110,28 @@ const char* qualityName(ConversionQuality quality) {
     case ConversionQuality::NotConverted: return "NOT CONVERTED";
     case ConversionQuality::Converting: return "CONVERTING";
     case ConversionQuality::Exact: return "EXACT";
+    case ConversionQuality::AuthorizationRequired: return "AUTHORIZATION REQUIRED";
     case ConversionQuality::Conservative: return "CONSERVATIVE";
     case ConversionQuality::Failed: return "FAILED";
     }
     throw std::logic_error("Unknown conversion quality");
 }
 ConversionQuality ConversionResult::quality() const {
+    if(!authorizationRequests.empty()) return ConversionQuality::AuthorizationRequired;
     if(!presentation) return diagnostic.empty()?ConversionQuality::NotConverted:ConversionQuality::Failed;
     return presentation->qualification.conservative?ConversionQuality::Conservative:ConversionQuality::Exact;
 }
-ConversionResult convertForPresentation(const Document& document,std::string_view basename,
+double AuthorizationProposal::reductionIncreasePercent() const {
+    return 100*(evidence.residualVolumeMm3/evidence.originalVolumeMm3);
+}
+namespace {
+ConversionResult convertWithAuthorizations(const Document& document,std::string_view basename,
                                         std::span<const std::size_t> authorizedReductions) {
     const char* stage="Translate constituents";
     try {
         const FeatureInputs inputs{document.decomposition.extensions,document.decomposition.reductions,authorizedReductions};
         auto translated=translateParametricElement(basename,document.candidate,inputs);
-        if(!translated.element) {
+        if(!translated.element || !translated.envelopeOverlaps.empty()) {
             std::string diagnostic=stage;
             for(const auto& d:translated.failures) diagnostic+="\n"+referenceName(d.reference)+": "+d.message;
             for(const auto& overlap:translated.envelopeOverlaps)
@@ -164,6 +170,73 @@ ConversionResult convertForPresentation(const Document& document,std::string_vie
     } catch(const std::exception& e) {
         return {std::nullopt,{},std::string(stage)+": "+e.what()};
     }
+}
+} // namespace
+
+ConversionResult convertForPresentation(const Document& document,std::string_view basename,
+                                        std::span<const std::size_t> authorizedReductions) {
+    auto result=convertWithAuthorizations(document,basename,authorizedReductions);
+    if(result.featureFailures.empty() || !std::ranges::all_of(result.featureFailures,[](const auto& failure) {
+        return failure.reference.role==ConstructiveRole::Reduction &&
+               failure.failure==FeatureFailure::MissingAuthorization;
+    })) return result;
+
+    // Test the entire collection with a local hypothetical authorization set.
+    // The full result stays here. Only per-reference request evidence leaves
+    // this path, and none of these indices are granted to the active document.
+    std::vector<std::size_t> hypothetical(authorizedReductions.begin(),authorizedReductions.end());
+    for(const auto& failure:result.featureFailures) hypothetical.push_back(failure.reference.index);
+    auto assessment=convertWithAuthorizations(document,basename,hypothetical);
+    if(!assessment.presentation) {
+        result.diagnostic+="\n\nConservative assessment failed:\n"+assessment.diagnostic;
+        for(auto& failure:assessment.featureFailures) result.featureFailures.push_back(std::move(failure));
+        return result;
+    }
+    const auto& model=*assessment.presentation;
+    const auto& conservative=model.qualification.conservative;
+    std::vector<AuthorizationProposal> requests;
+    for(const auto& failure:result.featureFailures) {
+        const auto index=failure.reference.index;
+        const auto part=std::ranges::find_if(model.constituents,[index](const auto& part) {
+            return part.reference && part.reference->role==ConstructiveRole::Reduction &&
+                   part.reference->index==index;
+        });
+        if(conservative && part!=model.constituents.end()) {
+            auto omission=std::ranges::find_if(conservative->individualOmissions,[index](const auto& omission) {
+                return omission.reference.role==ConstructiveRole::Reduction && omission.reference.index==index;
+            });
+            if(omission!=conservative->individualOmissions.end() && !omission->solids.empty() &&
+               omission->solids.size()==omission->evidence.residuals.size()) {
+                requests.push_back({document.identity,omission->reference,
+                    model.translation.element->reductions.at(part->id.parameterIndex),
+                    omission->evidence,part->solid,omission->solids});
+                continue;
+            }
+        }
+        result.diagnostic+="\nConservative assessment did not return complete omission evidence for "+
+                           referenceName(failure.reference)+'.';
+        return result;
+    }
+    result.authorizationRequests=std::move(requests);
+    return result;
+}
+
+ParametricDisplay prepareAuthorizationPreview(const Document& document,const AuthorizationProposal& proposal) {
+    if(document.identity!=proposal.documentIdentity || proposal.reference.role!=ConstructiveRole::Reduction)
+        throw std::invalid_argument("Authorization preview belongs to another specimen or reference.");
+    ParametricDisplay display;
+    const auto add=[&](ParametricGraphic kind,const TopoDS_Solid& solid,
+                       std::optional<ParametricDisplay::OmissionIdentity> omission={}) {
+        auto shape=privateCopy(solid);
+        BRepBndLib::AddOptimal(shape,display.foreground,false,false);
+        display.objects.push_back({kind,std::nullopt,std::move(shape),{}, {},omission});
+    };
+    add(ParametricGraphic::PreviewOriginal,document.decomposition.reductions.at(proposal.reference.index).solid);
+    add(ParametricGraphic::PreviewEnvelope,proposal.envelope);
+    for(std::size_t i=0;i<proposal.omissions.size();++i)
+        add(ParametricGraphic::Omission,proposal.omissions[i].solid,
+            ParametricDisplay::OmissionIdentity{proposal.reference,i});
+    return display;
 }
 bool ParametricVisibility::includes(ConstructiveRole role) const {
     switch(role) {

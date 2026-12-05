@@ -29,12 +29,13 @@ are subsequent gates. [GEO-06 engineering contract](GEO-06.md)
 | D14 | Preserve the authoritative geometry and engineering parameters. |
 | D15 | Preserve the existing headless, geometry-only, browser and standalone WASM configurations. |
 | D16 | Persist Parametrise on Load, factory OFF. ON hides the manual button, calls the same conversion on successful load, and still requires explicit per-reduction authorization. |
+| D17 | Present evidence and a geometric preview for an eligible individual conservative reduction before requesting authorization. Explicit approval reruns complete GEO-06 qualification with the actual grants. |
 
 ## Operator workflow
 
 1. Open an SMD specimen and select **Parametrise**. The second toolbar row
-   shows **NOT CONVERTED**, **CONVERTING**, **EXACT**, **CONSERVATIVE** or
-   **FAILED** for the current document and authorizations. The Engineering
+   shows **NOT CONVERTED**, **CONVERTING**, **EXACT**,
+   **AUTHORIZATION REQUIRED**, **CONSERVATIVE** or **FAILED** for the current document and authorizations. The Engineering
    Parameters dock opens on an attempt. Click **Complete Element** for the
    qualification report or a constituent row for its parameters.
 2. Use **Layers → Original** for the existing representation. **Combined**
@@ -52,14 +53,20 @@ are subsequent gates. [GEO-06 engineering contract](GEO-06.md)
    to pick either original entities or parametric constituents when the
    objects coincide. With Parametric as the target, hover over a prism,
    profile or arrow to inspect its engineering values.
-4. For `COL_SINGLE-POCKET_DOUBLE-CORBEL.smd`, the initial attempt reports
-   missing authorization for `R[0]`. Select that original reduction in
-   the dock, use **Inspect R** to display it, then **Authorize…** and
-   confirm the warning. In manual mode, run **Parametrise** again. In
-   automatic mode, the viewer retries immediately. Enable **Omission**
-   to see the actual amber bodies. Isolate `Rp,1` and turn off the bodies,
-   profiles, vectors and labels to fit the omission bodies alone.
-   **Withdraw** clears the qualified result immediately.
+4. For `COL_SINGLE-POCKET_DOUBLE-CORBEL.smd`, the initial attempt opens an
+   individual request for `R[0]`. Read the dimensions, measured volumes and
+   increase relative to the original reduction. Use **Full precision** to
+   examine the unrounded input values. **Preview geometry** opens an
+   independent viewport with switches for the cyan original outline, the
+   transparent proposed envelope and the amber omission bodies. Close it to
+   return to the request. **Decline** or close the request to continue
+   inspecting the original specimen. **Review request…** reopens the request
+   for the selected eligible reduction. **Inspect R** still shows that
+   original reduction in the regular viewport. **Authorize** records only
+   the displayed reference and immediately reruns qualification in either
+   mode. **Withdraw** clears the approved display and reassesses. After
+   qualification, use **Omission** and isolate `Rp,1` to inspect the
+   individual omission bodies.
 5. Set **Menu → Settings → Parametrise on Load** and accept the dialog to
    make conversion automatic on the next successful open. The manual
    button follows the setting immediately. **Default values** resets the
@@ -130,8 +137,8 @@ share one synchronous function, with a busy cursor and a converting status.
 The previous successful result is cleared before a new attempt. A successful
 load clears the preceding model, selection, tooltip and all authorizations
 even for the same file. Failed Open preserves the active original and
-qualifications. An authorization change invalidates the whole result and
-retries only in automatic mode. The preference is stored in QSettings under
+qualifications. Under D17 an authorization change invalidates the whole
+result and retries immediately in either mode. The preference is stored in QSettings under
 `parametric/v1/parametriseOnLoad` and applied only after dialog acceptance.
 Authorizations are scoped to the single immutable loaded document and are
 never persisted.
@@ -300,12 +307,12 @@ qualification directory above.
 | pocket-corbel | 1/1 | Exact |
 | four-sides | 9/0 | Exact, with the non-nominal +Y length of approximately 480.000055 mm |
 | pocket-two-sides | 2/1 | Exact |
-| S6, exact-only | 2/1 | Failed at translation, missing authorization for `R[0]` |
+| S6, exact-only | 2/1 | Missing authorization for `R[0]`, shown as Authorization Required under D17 |
 | S6, individually authorized | 2/1 | Conservative |
 | pocket-head-cut | 2/2 | Rejected, unsupported addition |
 | crane-corbels | 2/1 | Rejected, unsupported additions |
 | head-cut-variable | 3/1 | Rejected, unsupported additions |
-| stepped-head | 6/1 | Rejected, missing authorization for stepped reduction |
+| stepped-head | 6/1 | Missing authorization for stepped reduction, shown as Authorization Required under D17 |
 | wide-head | 2/0 | Rejected, unsupported additions |
 
 The seven exact runs and authorized S6 checked presentation constituent
@@ -333,7 +340,7 @@ authorized S6 on this host.
 | C08 | S6 regenerated with omissions and detail of the isolated omission bodies. |
 | C09 | Conservative reduction parameters and qualification status. |
 | C10 | Parametrise on Load checkbox in the Settings dialogue. |
-| C11 | Exact-only S6 failure with usable original solid. |
+| C11 | Original D01–D16 capture of the exact-only S6 failure. Under D17 use R02-01 for the authorization-required status. |
 
 ## Acceptance matrix
 
@@ -369,10 +376,10 @@ are open to operator feedback.
 | 22 | Pass. Combined uses separate original and parametric picking identities at the same point. |
 | 23 | Pass. Exact report, residuals and bounded-face coverage checked. |
 | 24 | Pass. S6 whole and individual qualification evidence. |
-| 25 | Pass. Failed exact-only S6 with original rendered, Open and Export preserved. |
+| 25 | Pass. Exact-only S6 with original rendered, Open and Export preserved. |
 | 26 | Pass. Current original R inspectable before explicit confirmation. |
-| 27 | Pass. Automatic exact-only S6 fails until individual authorization. |
-| 28 | Pass. Manual invalidation and automatic withdrawal retry. |
+| 27 | Pass. Automatic exact-only S6 withholds qualified presentation until individual authorization. |
+| 28 | Pass. Withdrawal invalidates the model in either mode. |
 | 29 | Pass. Actual qualified S6 whole and isolated omission meshes rendered. |
 | 30 | Pass. Missing preference defaults OFF. |
 | 31 | Pass. Accepted preference changes update button visibility. |
@@ -395,3 +402,88 @@ are open to operator feedback.
 | 48 | Pass. Adapter, Qt lifecycle, geometry-only absence and new desktop controls. |
 | 49 | Partial. Native CTests, new xcb/OpenGL suite and both desktop Export runs passed. Existing camera, drawable-exposure and file-dialog assertions reproduced on the unchanged baseline, as detailed above. |
 | 50 | Pass. Reproduction and operator workflow documented, actual frames recorded. |
+
+## R02 — Informed conservative authorization
+
+R02 started from development commit
+`8d6bffc49c8429e8eaa5945ee7350c5e47f98422` on `codex/geo-vis-param`.
+The engineering libraries and external contracts are unchanged.
+
+The adapter classifies the actual translation result using
+`FeatureFailure::MissingAuthorization`. When all reported feature failures
+are missing reduction approvals, it constructs a separate temporary
+`FeatureInputs` authorization vector containing the real approvals and the
+pending references. It runs the existing translation, regeneration and
+complete qualification APIs on that vector. This assesses the collection,
+including envelope overlap and other GEO-06 admissibility checks. For each
+pending original `FeatureReference`, it retains the referenced parameters,
+`ConservativeReductionReport`, regenerated envelope and individual omission
+solids. The complete diagnostic model and its whole-element qualification
+remain local to the call. Fatal diagnostics withhold proposals and retain
+the failed stage and references.
+
+The request shows dimensions and volumes from that evidence. The increase
+is `100 × V(Oi) / V(Ri)`, relative to the original reduction. It has a
+different denominator from the qualified whole-element omission reported
+after approval. S6 proposes a 220 × 855 mm profile extruded 300 mm in +Y.
+The original reduction is 51,300,000 mm³ and the envelope is 56,430,000 mm³.
+The increase is 10.000%, or 5,130,000 mm³ in two triangular prisms of
+2,565,000 mm³ each. The maximum lateral omission is 20 mm on each side.
+
+The preview uses private copies of the actual original solid, regenerated
+envelope and returned omission solids in a separate viewport. Its banner
+reads **PREVIEW — NOT AUTHORIZED**. It has independent layer visibility
+and does not affect the original camera, picking owners or export.
+A successful document change closes the request and preview and clears
+grants. Decline retains the pending state and requires operator action
+to reopen. After approval or withdrawal, complete qualification runs
+against the new set of actual grants. Any remaining requests can be
+reviewed individually in the dock.
+
+### R02 Linux qualification and captures
+
+The Release checks reused the toolchain above and the D, E and F
+configurations from the reproduction loop, using
+`/home/dhu/Projects/smdviewer/build/geo-vis-param-r02-qualification`
+as `output`. The headless parametric, geometry-only visualiser and
+extended visualiser suites passed 96/96, 24/24 and 101/101 CTests respectively.
+The two extended visualiser suites also exercise S6 and the predecessor
+registry, disjoint and overlapping synthetic envelopes, mixed fatal
+diagnostics, unavailable offscreen rendering and successful document
+replacement while the authorization dialog and preview are open.
+
+Use the same xcb desktop runner with the R02 output directory to reproduce
+these captures. The actual OpenGL captures include visible cyan original
+and amber omission pixels. The desktop checks compare the pre- and
+post-preview original export payload byte-for-byte and verify camera
+and original solid preservation. The existing xcb desktop Export regression
+passed in both visualiser builds.
+
+| Capture | Running application |
+| --- | --- |
+| `R02-01-authorization-required.png` | Amber status and usable original geometry after decline. |
+| `R02-02-authorization-request.png` | S6 request with measured dimensions, volumes, percentage and lateral evidence. |
+| `R02-03-unauthorized-preview.png` | Live original, transparent envelope and amber omission geometry. |
+| `R02-04-authorized-conservative.png` | Regenerated solid with actual conservative qualification and omission display. |
+
+Launch the R02 build using the xcb command above with the R02 output path.
+The original AC-49 predecessor desktop limitations remain open. R02
+does not establish operator acceptance or supplementary Windows qualification.
+
+| R02 AC | Evidence |
+| --- | --- |
+| 01 | Pass. Amber Authorization Required on typed missing approvals. |
+| 02 | Pass. Actual current specimen and original `R[0]` in the request. |
+| 03 | Pass. Library-derived 220 × 855 mm, +Y, 300 mm. |
+| 04 | Pass. Original, envelope and additional omission volumes in mm³. |
+| 05 | Pass. 10.000% increase relative to the original reduction. |
+| 06 | Pass. Two bodies, individual volumes and both lateral offsets. |
+| 07 | Pass. Private original, envelope and two independently checked triangular prisms. |
+| 08 | Pass. Separate xcb viewport and visible “PREVIEW — NOT AUTHORIZED” banner. |
+| 09 | Pass. Preview, close and Decline preserve empty grants and usable original. |
+| 10 | Pass. Explicit approval runs the same complete qualification and requires success for Conservative. |
+| 11 | Pass. Automatic load and manual Parametrise present the same evidence. |
+| 12 | Pass. Real document replacement closes open dialogs, discards pending previews and clears grants. |
+| 13 | Pass. Mixed missing/fatal and overlapping synthetic collections withhold requests and keep diagnostics. |
+| 14 | Pass. Geometry snapshots, original export bytes and engineering library identity preserved. |
+| 15 | Pass. Applicable automated suites and real R02 rendering passed. AC-49 predecessor desktop limitations are recorded above. |

@@ -1,11 +1,13 @@
 #pragma once
 #include "parametric_model.hpp"
 #include <QObject>
+#include <QPointer>
 #include <QString>
 
 class QAction;
 class QComboBox;
 class QDockWidget;
+class QDialog;
 class QLabel;
 class QPlainTextEdit;
 class QPushButton;
@@ -28,7 +30,8 @@ private:
     friend struct ParametricWindowProbe;
     const QualifiedPresentation* model() const;
     ParametricMode mode() const;
-    void convert();
+    void convert(bool offerRequest);
+    const AuthorizationProposal* requestFor(int reductionIndex) const;
     void showQuality(ConversionQuality);
     void rebuildTree();
     void select(std::optional<ConstituentId>,bool fromViewport);
@@ -42,7 +45,8 @@ private:
     std::filesystem::path basename_;
     std::vector<std::size_t> authorizedReductions_;
     ParametricVisibility visibility_;
-    bool automatic_=false, converting_=false, attempted_=false;
+    bool automatic_=false, converting_=false;
+    QPointer<QDialog> openRequest_;
     std::optional<ConstituentId> selected_;
     std::vector<QTreeWidgetItem*> rows_;
     QDockWidget* dock_;
