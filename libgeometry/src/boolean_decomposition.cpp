@@ -9,6 +9,7 @@
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepClass3d_SolidClassifier.hxx>
 #include <BRepGProp.hxx>
+#include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <GProp_GProps.hxx>
 #include <NCollection_IndexedMap.hxx>
@@ -16,6 +17,7 @@
 #include <TopExp.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
+#include <TopoDS_Compound.hxx>
 #include <TopoDS_Iterator.hxx>
 #include <algorithm>
 #include <cmath>
@@ -263,9 +265,7 @@ ReconstructionVerification verify(const TrackedShape& source, const TrackedShape
         fail("verify-volume", "volume difference exceeds reporting tolerance (mm^3)", Failure::GeometricMismatch);
     return result;
 }
-std::vector<SolidResidual> compareMaterial(const TopoDS_Solid& left, const TopoDS_Solid& right,
-                                           BOPAlgo_Operation operation, const char* stage) {
-    const auto result = booleanOp({left, {}}, {right, {}}, operation, stage);
+std::vector<SolidResidual> checkedMaterial(const TrackedShape& result, const char* stage) {
     std::vector<SolidResidual> residuals;
     try {
         for (const auto& solid : solidsOf(result, stage)) {
@@ -279,6 +279,24 @@ std::vector<SolidResidual> compareMaterial(const TopoDS_Solid& left, const TopoD
     }
     return residuals;
 }
+
+std::vector<SolidResidual> compareMaterial(const TopoDS_Shape& left, const TopoDS_Solid& right,
+                                           BOPAlgo_Operation operation, const char* stage) {
+    return checkedMaterial(booleanOp({left, {}}, {right, {}}, operation, stage), stage);
+}
+
+TopoDS_Shape materialShape(std::span<const SolidResidual> solids, const char* stage) {
+    if (solids.size() == 1) return solids.front().solid;
+    try {
+        BRep_Builder builder;
+        TopoDS_Compound result;
+        builder.MakeCompound(result);
+        for (const auto& part : solids) builder.Add(result, copy({part.solid, {}}, stage).shape);
+        return result;
+    } catch (const Standard_Failure& error) {
+        fail(stage, std::string("OCCT exception: ") + error.what());
+    }
+}
 } // namespace
 
 std::vector<SolidResidual> directedSolidDifference(const TopoDS_Solid& left, const TopoDS_Solid& right) {
@@ -287,6 +305,21 @@ std::vector<SolidResidual> directedSolidDifference(const TopoDS_Solid& left, con
 
 std::vector<SolidResidual> commonSolidMaterial(const TopoDS_Solid& left, const TopoDS_Solid& right) {
     return compareMaterial(left, right, BOPAlgo_COMMON, "common-solid-material");
+}
+
+std::vector<SolidResidual> cutSolidMaterial(std::span<const SolidResidual> material, const TopoDS_Solid& tool) {
+    if (material.empty()) return {};
+    constexpr auto stage = "cut-solid-material";
+    return compareMaterial(materialShape(material, stage), tool, BOPAlgo_CUT, stage);
+}
+
+std::vector<SolidResidual> fuseSolidMaterial(std::span<const SolidResidual> material, const TopoDS_Solid& addition) {
+    constexpr auto stage = "fuse-solid-material";
+    if (material.empty()) {
+        try { return checkedMaterial(copy({addition, {}}, stage), stage); }
+        catch (const Standard_Failure& error) { fail(stage, std::string("OCCT exception: ") + error.what()); }
+    }
+    return compareMaterial(materialShape(material, stage), addition, BOPAlgo_FUSE, stage);
 }
 
 bool hasPositiveCommonFaceArea(const TopoDS_Face& left, const TopoDS_Face& right) {

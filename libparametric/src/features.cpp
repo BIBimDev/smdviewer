@@ -54,4 +54,29 @@ double volumeMm3(const RectangularFeatureInstance& feature) {
 void validate(const RectangularFeatureInstance& feature) {
     (void)volumeMm3(feature);
 }
+
+double detail::roleVolumeMm3(const RectangularFeatureInstance& feature, ConstructiveRole role,
+                             const SourceLocalTranslation& origin) {
+    const double volume = volumeMm3(feature);
+    if (role == ConstructiveRole::Addition && feature.fidelity != GeometricFidelity::Exact) {
+        throw std::runtime_error("GEO-06 additions require exact fidelity");
+    }
+    validateFeaturePlacement(placeFeature(feature, origin));
+    return volume;
+}
+
+double volumeMm3(const ParametricElement& element) {
+    long double remaining = volumeMm3(element.principal);
+    for (const auto& reduction : element.reductions) {
+        remaining -= detail::roleVolumeMm3(reduction, ConstructiveRole::Reduction, element.principal.origin);
+    }
+    for (const auto& addition : element.additions) {
+        remaining += detail::roleVolumeMm3(addition, ConstructiveRole::Addition, element.principal.origin);
+    }
+    const double total = static_cast<double>(remaining);
+    if (!std::isfinite(total) || total <= 0) {
+        throw std::runtime_error("GEO-06 complete analytical volume must be finite and positive");
+    }
+    return total;
+}
 } // namespace smd_parametric

@@ -154,15 +154,47 @@ withholds the complete model. `qualifyRectangularFeature()` checks a caller's
 supplied solid and canonical metadata against the original input. The result
 keeps the parameter contract independent of OCCT.
 
-## Qualification scope
+## Complete element regeneration (GEO-06)
 
-The principal requires the accepted GEO-03A pipeline. GEO-04 covers the six
-specimens in its accepted support record and has Linux and Windows x64/MSVC
-qualification. GEO-05 applies the same family to transverse feature
-constituents. Complete-element assembly, parameter persistence and type
-catalogues are separate work. Independent supervisory source acceptance,
-primary Linux verification and supplementary Windows x64/MSVC qualification
-are recorded for the reviewed GEO-05 head. Formal closure follows successful
-verification and integration of PR #28. GEO-06 is the next milestone and
-requires separate implementation authorization.
+Link `smd-parametric-occt` and include `smd_parametric/element_adapter.hpp`.
+The first call takes just a valid `ParametricElement`. It builds the
+principal and features in source-local millimetres, checks admissibility,
+then applies reductions followed by additions in geometric order. It returns
+one valid connected solid. The dependency-free `volumeMm3(model)` computes
+`V(B) + ΣV(A) − ΣV(R)`, conditional on the geometry passing admissibility.
+
+```cpp
+const auto& model = translation.element.value();
+const auto regenerated = smd_parametric::regenerateParametricElement(model);
+
+// Each entry maps a parameter vector position to the corresponding current
+// GEO-03 input. Copy FeatureQualification::reference after GEO-05 translation.
+std::vector<smd_parametric::FeatureReference> additions, reductions;
+for (const auto& item : translation.additions) additions.push_back(item.reference);
+for (const auto& item : translation.reductions) reductions.push_back(item.reference);
+const smd_parametric::ElementReferenceInputs references{
+    source.solid, candidate, inputs, additions, reductions};
+const auto report = smd_parametric::qualifyParametricElement(model, references, regenerated);
+```
+
+Qualification rechecks the original and regenerated constituents, their
+pairwise admissibility and the original decomposition's reconstruction of
+`S`. It compares the supplied geometry with `S` or an independently
+assembled idealized reference `Sh`, and with a fresh parameter-only solid
+`St`. Each comparison requires empty directed residuals and complete
+bounded-face coverage in both directions. The original references and
+parameters remain caller-owned.
+
+For conservative qualification, supply current per-reduction D12
+authorization in `FeatureInputs`. Qualification checks containment of
+`Sh` in `S` and compares whole-element omission with individual omission
+solids in both directions, irrespective of subdivision. Shared boundaries are
+permitted. Prohibited positive-volume overlap, incomplete correspondence,
+inconclusive Booleans and empty or disconnected final results throw
+`ElementError`. It exposes the stage, failure category and applicable
+constituent references. A successful report contains the achieved fidelity
+and its evidence. [GEO-06 technical record](../docs/GEO-06.md)
+
+Linux and Windows x64/MSVC qualification applies to the documented specimens
+and controls. Parameter persistence and type catalogues remain separate work.
 [GEO-04 accepted record](../docs/GEO-04.md) · [GEO-05 implementation and verification](../docs/GEO-05.md)

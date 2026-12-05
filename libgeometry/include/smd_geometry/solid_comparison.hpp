@@ -3,6 +3,7 @@
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Solid.hxx>
 
+#include <span>
 #include <stdexcept>
 #include <vector>
 
@@ -30,6 +31,11 @@ struct SolidResidual {
 // solid. A lower-dimensional solid result is a geometric mismatch.
 std::vector<SolidResidual> directedSolidDifference(const TopoDS_Solid&, const TopoDS_Solid&);
 std::vector<SolidResidual> commonSolidMaterial(const TopoDS_Solid&, const TopoDS_Solid&);
+
+// Apply one Boolean to previously validated solid material. An empty left
+// collection is permitted. Every returned solid is independently validated.
+std::vector<SolidResidual> cutSolidMaterial(std::span<const SolidResidual> material, const TopoDS_Solid& tool);
+std::vector<SolidResidual> fuseSolidMaterial(std::span<const SolidResidual> material, const TopoDS_Solid& addition);
 
 // Common bounded face pieces established using the same Boolean policy.
 // Lower-dimensional contact contributes no area.

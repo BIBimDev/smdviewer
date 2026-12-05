@@ -1,4 +1,5 @@
 #include "smd_parametric/feature_adapter.hpp"
+#include "smd_parametric/element_adapter.hpp"
 #include "smd_geometry/solid_comparison.hpp"
 #include "smd/parser.hpp"
 
@@ -570,6 +571,22 @@ void verifySpecimenRejections(const ElementTranslation& result, const FeatureInp
     verifySuccesses(Role::Reduction, input.reductions, result.reductions);
 }
 
+void verifyS6OmissionGeometry(std::span<const g::SolidResidual> residuals) {
+    require(residuals.size() == 2, "S6 independent residual count");
+    const std::array expected{
+        prism({{-110, -250, 9380}, {-90, -250, 9380}, {-110, -250, 10235}}, {0, 300, 0}),
+        prism({{110, -250, 9380}, {90, -250, 9380}, {110, -250, 10235}}, {0, 300, 0})
+    };
+    for (const auto& wedge : expected) {
+        const auto present = std::ranges::find_if(residuals, [&](const auto& residual) {
+            return g::directedSolidDifference(residual.solid, wedge).empty();
+        });
+        require(present != residuals.end(), "missing independent S6 triangular prism");
+        g::verifySolidEquivalence(present->solid, wedge);
+        close(present->volumeMm3, 2565000, 1e-5);
+    }
+}
+
 void verifyS6(const ElementTranslation& result, const g::PrincipalPrismCandidate& principal,
               const FeatureInputs& input, std::size_t authorizedIndex) {
     const auto& feature = result.element->reductions.front();
@@ -608,23 +625,67 @@ void verifyS6(const ElementTranslation& result, const g::PrincipalPrismCandidate
     require(g::directedSolidDifference(original, regenerated).empty() &&
             g::directedSolidDifference(regenerated, principal.solid).empty(), "S6 independent containment");
     const auto residuals = g::directedSolidDifference(regenerated, original);
-    require(residuals.size() == 2, "S6 independent residual count");
-    std::array expected{
-        prism({{-110, -250, 9380}, {-90, -250, 9380}, {-110, -250, 10235}}, {0, 300, 0}),
-        prism({{110, -250, 9380}, {90, -250, 9380}, {110, -250, 10235}}, {0, 300, 0})
-    };
-    for (const auto& wedge : expected) {
-        const auto present = std::ranges::find_if(residuals, [&](const auto& residual) {
-            return g::directedSolidDifference(residual.solid, wedge).empty();
-        });
-        require(present != residuals.end(), "missing independent S6 triangular prism");
-        g::verifySolidEquivalence(present->solid, wedge);
-    }
+    verifyS6OmissionGeometry(residuals);
     std::cout << "S6 original 51300000, envelope 56430000, residual 5130000 mm^3 in two 2565000 mm^3 triangular prisms, 20 mm per side\n";
 }
 
+void verifyWholeSpecimen(const ElementTranslation& translation, const TopoDS_Solid& source,
+                         const g::PrincipalPrismCandidate& principal, const FeatureInputs& input) {
+    const auto& model = *translation.element;
+    std::vector<FeatureReference> additions, reductions;
+    for (const auto& report : translation.additions) additions.push_back(report.reference);
+    for (const auto& report : translation.reductions) reductions.push_back(report.reference);
+    const auto regenerated = regenerateParametricElement(model);
+    const auto before = snapshot(regenerated);
+    const auto report = qualifyParametricElement(model, {source, principal, input, additions, reductions}, regenerated);
+    require(snapshot(regenerated) == before, "whole qualification modified Sp");
+    require(report.additions.size() == additions.size() && report.reductions.size() == reductions.size(),
+            "whole qualification correspondence incomplete");
+    for (const auto* comparison : {&report.referenceReconstruction, &report.targetEquivalence,
+                                   &report.parameterEquivalence}) {
+        require(comparison->sourceMinusReconstructedSolids == 0 && comparison->reconstructedMinusSourceSolids == 0 &&
+                comparison->sourceFacesCovered >= 6 && comparison->reconstructedFacesCovered >= 6,
+                "whole equivalence evidence incomplete");
+    }
+    close(report.analyticalVolumeMm3, report.regeneratedVolumeMm3, g::reconstructionVolumeToleranceMm3);
+    std::cout << std::setprecision(17) << "GEO-06 S=" << report.referenceVolumeMm3
+              << " Sp=" << report.regeneratedVolumeMm3 << " analytical=" << report.analyticalVolumeMm3
+              << " target/Sp covered faces " << report.targetEquivalence.sourceFacesCovered << '/'
+              << report.targetEquivalence.reconstructedFacesCovered << " St/Sp covered faces "
+              << report.parameterEquivalence.sourceFacesCovered << '/' << report.parameterEquivalence.reconstructedFacesCovered
+              << '\n';
+    if (input.authorizedConservativeReductions.empty()) {
+        require(report.fidelity == Fidelity::Exact && !report.conservative, "expected exact whole element");
+        return;
+    }
+    require(report.fidelity == Fidelity::ConservativeReduction && report.conservative, "expected S6 whole conservative fidelity");
+    const auto& conservative = *report.conservative;
+    require(conservative.idealizedMinusSourceSolids == 0 &&
+            conservative.wholeMinusIndividualOmissionsSolids == 0 &&
+            conservative.individualMinusWholeOmissionsSolids == 0, "S6 whole containment and omission correspondence");
+    close(conservative.omittedVolumeMm3, 5130000, 1e-5);
+    require(conservative.individualOmissions.size() == 1, "S6 one authorized omission record");
+    const auto& omission = conservative.individualOmissions.front();
+    require(omission.reference.role == Role::Reduction && omission.reference.index == input.authorizedConservativeReductions.front(),
+            "S6 omission identifies current reduction");
+    close(omission.evidence.originalVolumeMm3, 51300000, 1e-5);
+    close(omission.evidence.envelopeVolumeMm3, 56430000, 1e-5);
+    close(omission.evidence.residualVolumeMm3, 5130000, 1e-5);
+    verifyS6OmissionGeometry(omission.solids);
+    verifyS6OmissionGeometry(conservative.wholeOmission);
+    std::vector<double> offsets;
+    for (const auto& piece : omission.evidence.residuals) {
+        if (piece.minusULateralOffsetMm) offsets.push_back(*piece.minusULateralOffsetMm);
+        if (piece.plusULateralOffsetMm) offsets.push_back(*piece.plusULateralOffsetMm);
+    }
+    require(offsets.size() == 2, "S6 omission offsets");
+    for (const auto offset : offsets) close(offset, 20);
+    std::cout << "GEO-06 Sh=" << conservative.idealizedVolumeMm3 << " omission="
+              << conservative.omittedVolumeMm3 << " mm^3\n";
+}
+
 void specimen(const std::filesystem::path& path, std::string_view expectation,
-              std::size_t expectedAdditions, std::size_t expectedReductions) {
+              std::size_t expectedAdditions, std::size_t expectedReductions, bool whole = false) {
     const auto bytes = read(path);
     const auto parsed = smd::parseSmd10125(bytes);
     const auto& brep = parsed.geometry.brep;
@@ -682,6 +743,7 @@ void specimen(const std::filesystem::path& path, std::string_view expectation,
                 return feature.axis == Axis::Y && std::abs(feature.lengthMm - 480.000055) <= 1e-9;
             }), "four-side specimen must preserve its nonnominal length");
         }
+        if (whole) verifyWholeSpecimen(result, source.solid, principal, input);
     } else if (expectation == "authorization") {
         const auto& expected = filename == "COL_SINGLE-POCKET_DOUBLE-CORBEL.smd" ? s6Reduction : steppedHeadReduction;
         verifySpecimenRejections(result, input, principal, Role::Reduction, Failure::MissingAuthorization, {&expected, 1});
@@ -709,6 +771,9 @@ void specimen(const std::filesystem::path& path, std::string_view expectation,
 int main(int argc, char** argv) {
     try {
         if (argc == 5) specimen(argv[1], argv[2], std::stoul(argv[3]), std::stoul(argv[4]));
+        else if (argc == 6 && std::string_view(argv[5]) == "whole") {
+            specimen(argv[1], argv[2], std::stoul(argv[3]), std::stoul(argv[4]), true);
+        }
         else if (argc == 2) {
             const std::string_view name = argv[1];
             if (name == "attachments") { attachments(); nearContact(); offsetPlacement(); }
